@@ -42,20 +42,19 @@ class PaymentAgreementsTest extends TestCase
             ->set('agreementKeys', ['bill:'.$a->id, 'bill:'.$b->id])
             ->call('startAgreement')
             ->set('agreementDescription', 'Acordo contas da casa')
-            ->set('agreementInterest', 'R$ 20,00')
-            ->set('agreementPenalty', 'R$ 10,00')
-            ->set('agreementOther', 'R$ 0,00')
             ->set('agreementInstallments', 3)
+            ->set('agreementInstallmentAmount', 'R$ 180,00')
             ->set('agreementFirstDue', '2026-12-10')
             ->call('createAgreement')
             ->assertHasNoErrors();
 
         $agreement = PaymentAgreement::firstOrFail();
-        $this->assertSame('530.00', $agreement->total);
+        $this->assertSame('540.00', $agreement->total);
+        $this->assertSame('40.00', $agreement->interest);
         $this->assertSame('500.00', $agreement->principal);
         $this->assertDatabaseCount('payment_agreement_sources', 2);
         $this->assertDatabaseCount('scheduled_bills', 5);
-        $this->assertSame(['176.66', '176.66', '176.68'], $agreement->installments->pluck('amount')->all());
+        $this->assertSame(['180.00', '180.00', '180.00'], $agreement->installments->pluck('amount')->all());
         $this->assertSame(200000, app(FinancialBalance::class)->currentCents($bank));
 
         $december = app(PaymentAgenda::class)->forMonth($user->id, '2026-12')['pending'];
@@ -72,7 +71,7 @@ class PaymentAgreementsTest extends TestCase
             ->call('confirmPayment')
             ->assertHasNoErrors();
 
-        $this->assertSame(182334, app(FinancialBalance::class)->currentCents($bank));
+        $this->assertSame(182000, app(FinancialBalance::class)->currentCents($bank));
         $this->assertDatabaseCount('daily_expenses', 1);
         $this->assertSame(0, $first->fresh()->remainingCents());
     }
@@ -86,11 +85,11 @@ class PaymentAgreementsTest extends TestCase
         ]);
         $service = app(CreatePaymentAgreement::class);
         $service->execute($user->id, ['bill:'.$bill->id], '2026-12', 'Acordo Internet',
-            0, 0, 0, 2, '2026-12-08');
+            2, 4500, '2026-12-08');
 
         $this->expectException(ValidationException::class);
         $service->execute($user->id, ['bill:'.$bill->id], '2026-12', 'Acordo repetido',
-            0, 0, 0, 2, '2026-12-08');
+            2, 4500, '2026-12-08');
     }
 
     public function test_other_user_cannot_negotiate_or_view_foreign_accounts(): void
@@ -104,7 +103,7 @@ class PaymentAgreementsTest extends TestCase
         $this->expectException(ValidationException::class);
         app(CreatePaymentAgreement::class)->execute(
             $other->id, ['bill:'.$bill->id], '2026-12',
-            'Acordo não autorizado', 0, 0, 0, 2, '2026-12-10'
+            'Acordo não autorizado', 2, 5000, '2026-12-10'
         );
     }
 }
