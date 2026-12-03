@@ -4,6 +4,7 @@ namespace App\Livewire;
 
 use App\Models\FinancialAccount;
 use App\Services\TransferFunds;
+use App\Services\ReclassifyOpeningBalance;
 use App\Support\FinancialBalance;
 use Illuminate\Validation\ValidationException;
 use Illuminate\Support\Facades\Auth;
@@ -107,6 +108,22 @@ class FinancialAccounts extends Component
 
         $this->formOpen = false;
         $this->editingId = null;
+    }
+
+    public function reclassifyOpeningBalance(int $accountId, ReclassifyOpeningBalance $service): void
+    {
+        $account = $this->ownedAccount($accountId);
+
+        try {
+            $service->execute((int) Auth::id(), $account->id, now()->toDateString());
+        } catch (ValidationException $exception) {
+            foreach ($exception->errors() as $messages) {
+                $this->addError('openingConversion', implode(' ', $messages));
+            }
+            return;
+        }
+
+        session()->flash('success', 'Saldo inicial reclassificado como recebimento do mês atual. O saldo disponível e todas as movimentações anteriores foram preservados.');
     }
 
     public function toggleActive(int $id): void
