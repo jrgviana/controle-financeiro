@@ -269,48 +269,43 @@
                             @endforeach
                         </div>
                     </div>
-                    <div class="grid gap-3 sm:grid-cols-3">
-                        <div>
-                            <label for="agreement-interest" class="mb-1 block text-xs font-semibold">Juros (R$)</label>
-                            <input id="agreement-interest" wire:model.live.debounce.300ms="agreementInterest" data-money-mask inputmode="numeric"
-                                class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm">
-                            @error('agreementInterest') <p class="text-xs text-red-600">{{ $message }}</p> @enderror
-                        </div>
-                        <div>
-                            <label for="agreement-penalty" class="mb-1 block text-xs font-semibold">Multa / mora (R$)</label>
-                            <input id="agreement-penalty" wire:model.live.debounce.300ms="agreementPenalty" data-money-mask inputmode="numeric"
-                                class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm">
-                            @error('agreementPenalty') <p class="text-xs text-red-600">{{ $message }}</p> @enderror
-                        </div>
-                        <div>
-                            <label for="agreement-other" class="mb-1 block text-xs font-semibold">Outros (R$)</label>
-                            <input id="agreement-other" wire:model.live.debounce.300ms="agreementOther" data-money-mask inputmode="numeric"
-                                class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm">
-                            @error('agreementOther') <p class="text-xs text-red-600">{{ $message }}</p> @enderror
-                        </div>
-                    </div>
-                    @php
-                        $additionalCents = collect([$agreementInterest, $agreementPenalty, $agreementOther])
-                            ->sum(fn ($value) => (int) preg_replace('/\D/u', '', $value));
-                        $agreementTotalPreview = $agreementPrincipalCents + $additionalCents;
-                        $partsPreview = max(1, (int) $agreementInstallments);
-                    @endphp
-                    <div class="rounded-xl border border-indigo-100 p-3">
-                        <p class="text-xs text-slate-600">Total negociado</p>
-                        <p class="mt-1 text-xl font-bold tabular-nums text-indigo-700">R$ {{ \App\Support\FinancialBalance::formatted($agreementTotalPreview) }}</p>
-                        <p class="mt-1 text-xs text-slate-500">Aproximadamente R$ {{ \App\Support\FinancialBalance::formatted(intdiv($agreementTotalPreview, $partsPreview)) }} por parcela; eventuais centavos vão para a última.</p>
-                    </div>
                     <div class="grid gap-3 sm:grid-cols-2">
                         <div>
                             <label for="agreement-installments" class="mb-1 block text-sm font-semibold">Quantidade de parcelas</label>
                             <input id="agreement-installments" wire:model.live="agreementInstallments" type="number" min="1" max="60"
                                 class="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm">
+                            @error('agreementInstallments') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
                         </div>
                         <div>
-                            <label for="agreement-first" class="mb-1 block text-sm font-semibold">Primeiro vencimento</label>
-                            <input id="agreement-first" wire:model="agreementFirstDue" type="date"
-                                class="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm">
+                            <label for="agreement-installment-value" class="mb-1 block text-sm font-semibold">Valor de cada parcela</label>
+                            <input id="agreement-installment-value" wire:model.live.debounce.300ms="agreementInstallmentAmount"
+                                data-money-mask inputmode="numeric"
+                                class="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm tabular-nums">
+                            @error('agreementInstallmentAmount') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
                         </div>
+                    </div>
+                    @php
+                        $partsPreview = max(1, min(60, (int) $agreementInstallments));
+                        $installmentPreview = (int) preg_replace('/\D/u', '', $agreementInstallmentAmount);
+                        $agreementTotalPreview = $partsPreview * $installmentPreview;
+                        $agreementChargesPreview = $agreementTotalPreview - $agreementPrincipalCents;
+                    @endphp
+                    <div class="rounded-xl border border-indigo-100 p-3">
+                        <p class="text-xs text-slate-600">Total negociado</p>
+                        <p class="mt-1 text-xl font-bold tabular-nums text-indigo-700">R$ {{ \App\Support\FinancialBalance::formatted($agreementTotalPreview) }}</p>
+                        <p class="mt-1 text-sm font-medium {{ $agreementChargesPreview >= 0 ? 'text-slate-700' : 'text-red-700' }}">
+                            {{ $agreementChargesPreview >= 0 ? 'Juros / mora / encargos incluídos:' : 'Diferença abaixo do valor original:' }}
+                            R$ {{ \App\Support\FinancialBalance::formatted(abs($agreementChargesPreview)) }}
+                        </p>
+                        @if ($agreementChargesPreview < 0)
+                            <p class="mt-1 text-xs text-red-700">O total das parcelas precisa cobrir o saldo original da dívida.</p>
+                        @endif
+                    </div>
+                    <div>
+                        <label for="agreement-first" class="mb-1 block text-sm font-semibold">Primeiro vencimento</label>
+                        <input id="agreement-first" wire:model="agreementFirstDue" type="date"
+                            class="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm">
+                        @error('agreementFirstDue') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
                     </div>
                     <div>
                         <label for="agreement-notes" class="mb-1 block text-sm font-semibold">Observações / credor (opcional)</label>
