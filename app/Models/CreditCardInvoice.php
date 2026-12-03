@@ -38,6 +38,11 @@ class CreditCardInvoice extends Model
         return $this->belongsTo(CreditCard::class, 'credit_card_id');
     }
 
+    public function agreementOffsets(): HasMany
+    {
+        return $this->hasMany(CreditCardAgreementOffset::class);
+    }
+
     public function installments(): HasMany
     {
         return $this->hasMany(CreditCardInstallment::class);
