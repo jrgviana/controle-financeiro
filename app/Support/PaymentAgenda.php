@@ -173,7 +173,7 @@ class PaymentAgenda
             foreach ($invoices as $entry) {
                 // Não somar carry_cents: é o mesmo dinheiro pendente
                 // representado na fatura anterior.
-                $ownCents = $entry['installments_cents'] + $entry['interest_cents'];
+                $ownCents = max(0, $entry['installments_cents'] + $entry['interest_cents'] - ($entry['agreement_offset_cents'] ?? 0));
                 $amountCents = max(0, $ownCents - $paymentsRemaining);
                 $paymentsRemaining = max(0, $paymentsRemaining - $ownCents);
                 if ($amountCents === 0) {
