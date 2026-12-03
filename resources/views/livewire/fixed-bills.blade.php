@@ -147,6 +147,11 @@
                                 class="rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold hover:bg-slate-100">
                                 {{ $fixed->active ? 'Pausar' : 'Reativar' }}
                             </button>
+                            <button type="button" wire:click="deleteFixed({{ $fixed->id }})"
+                                wire:confirm="Excluir o cadastro {{ $fixed->description }}? As cobranças não pagas serão canceladas. Pagamentos já feitos serão preservados."
+                                class="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700 hover:bg-red-100">
+                                Excluir
+                            </button>
                         </div>
                     </div>
                 @empty
