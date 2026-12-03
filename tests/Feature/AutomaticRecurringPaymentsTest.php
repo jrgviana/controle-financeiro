@@ -36,6 +36,7 @@ class AutomaticRecurringPaymentsTest extends TestCase
             'due_day' => 3,
             'planned_amount' => '970.34',
             'starts_on' => '2026-12-01',
+            'repeat_monthly' => true,
             'active' => true,
         ]);
 
