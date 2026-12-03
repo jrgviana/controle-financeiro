@@ -195,7 +195,7 @@ class PaymentAgenda
                     'id' => $invoice->id,
                     'period' => null,
                     'description' => $card->name,
-                    'detail' => 'Fatura · '.$invoice->installments->count().' parcela(s)',
+                    'detail' => 'Fatura · '.($invoice->installments->count() + $invoice->charges->whereNotNull('payment_agreement_id')->count()).' parcela(s)',
                     'due_on' => $due,
                     'amount_cents' => $amountCents,
                     'paid_cents' => max(0, $ownCents - $amountCents),
