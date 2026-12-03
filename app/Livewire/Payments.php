@@ -93,7 +93,7 @@ class Payments extends Component
         if ($cardRow !== null) {
             $invoice = CreditCardInvoice::query()->where('user_id', Auth::id())
                 ->with('card')->findOrFail($cardRow['id']);
-            $this->agreementFirstDue = app(CreditCardCycle::class)->nextDue(
+            $this->agreementFirstDue = app(CreditCardCycle::class)->nextAgreementDue(
                 $invoice->card, $invoice->due_on->toDateString()
             )->toDateString();
         } else {
