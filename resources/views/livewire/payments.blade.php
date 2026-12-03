@@ -74,7 +74,7 @@
         <div class="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-indigo-100 bg-indigo-50/40 px-4 py-3">
             <div>
                 <p class="text-sm font-semibold text-slate-900">Negociar pendências</p>
-                <p class="text-xs text-slate-600">Selecione uma ou mais contas mensais/avulsas para criar um acordo parcelado.</p>
+                <p class="text-xs text-slate-600">Selecione contas pendentes ou negocie uma fatura de cartão individualmente. Os acordos de cartão entram nas próximas faturas.</p>
             </div>
             <button type="button" wire:click="startAgreement" class="rounded-lg bg-indigo-700 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-800">
                 Criar acordo com selecionadas
@@ -87,7 +87,7 @@
                     <div wire:key="due-{{ $entry['key'] }}"
                         class="grid min-w-0 grid-cols-1 gap-x-4 gap-y-3 px-4 py-4 text-sm lg:grid-cols-12 lg:items-center">
                         <div class="flex min-w-0 items-start gap-3 lg:col-span-4">
-                            @if (in_array($entry['kind'], ['bill', 'recurring'], true) && ! str_contains($entry['detail'], 'Acordo · Parcela'))
+                            @if (in_array($entry['kind'], ['bill', 'recurring', 'card'], true) && ! str_contains($entry['detail'], 'Acordo · Parcela'))
                                 <input type="checkbox" wire:model.live="agreementKeys" value="{{ $entry['key'] }}"
                                     aria-label="Selecionar {{ $entry['description'] }} para acordo"
                                     class="mt-1 h-4 w-4 shrink-0 accent-indigo-700">
@@ -116,7 +116,7 @@
                                 class="rounded-lg bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800">
                                 Pagar
                             </button>
-                            @if (in_array($entry['kind'], ['bill', 'recurring'], true) && ! str_contains($entry['detail'], 'Acordo · Parcela'))
+                            @if (in_array($entry['kind'], ['bill', 'recurring', 'card'], true) && ! str_contains($entry['detail'], 'Acordo · Parcela'))
                                 <button type="button" wire:click="startAgreement('{{ $entry['key'] }}')"
                                     class="rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs font-semibold text-indigo-800 hover:bg-indigo-100">Fazer acordo</button>
                             @endif
@@ -219,14 +219,18 @@
         <div class="mt-3 divide-y divide-slate-100">
             @forelse ($agreements as $agreement)
                 @php
-                    $agreementPaid = $agreement->installments->sum(fn ($installment) =>
-                        \App\Support\FinancialBalance::cents($installment->amount) - $installment->remainingCents());
+                    $agreementPaid = $agreement->credit_card_id
+                        ? $agreement->cardCharges->sum(fn ($charge) => $charge->invoice?->payments->sum(
+                            fn ($payment) => \App\Support\FinancialBalance::cents($payment->amount)
+                        ) ?? 0)
+                        : $agreement->installments->sum(fn ($installment) =>
+                            \App\Support\FinancialBalance::cents($installment->amount) - $installment->remainingCents());
                     $agreementTotal = \App\Support\FinancialBalance::cents($agreement->total);
                 @endphp
                 <div wire:key="agreement-{{ $agreement->id }}" class="flex flex-wrap items-center justify-between gap-3 py-3">
                     <div>
                         <p class="text-sm font-semibold">{{ $agreement->description }}</p>
-                        <p class="mt-1 text-xs text-slate-500">{{ $agreement->installments_count }} parcela(s) · {{ $agreement->sources->count() }} conta(s) · Primeiro vencimento {{ $agreement->first_due_on->format('d/m/Y') }}</p>
+                        <p class="mt-1 text-xs text-slate-500">{{ $agreement->installments_count }} parcela(s) · {{ $agreement->credit_card_id ? 'Cartão: '.$agreement->creditCard?->name : $agreement->sources->count().' conta(s)' }} · Primeiro vencimento {{ $agreement->first_due_on->format('d/m/Y') }}</p>
                         <p class="mt-1 text-xs font-medium {{ $agreementPaid >= $agreementTotal ? 'text-emerald-700' : 'text-amber-700' }}">
                             {{ $agreementPaid >= $agreementTotal ? 'Quitado' : 'Em andamento' }}
                         </p>
@@ -275,6 +279,9 @@
                             </div>
                         </div>
                     </div>
+                    @if ($isCardAgreement)
+                        <p class="rounded-lg border border-indigo-100 bg-indigo-50 px-3 py-2 text-xs text-indigo-900">Acordo de cartão: as parcelas serão incluídas nas próximas faturas do próprio cartão, sem duplicar a dívida original. O limite pode ficar negativo.</p>
+                    @endif
                     <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                         <div>
                             <label for="agreement-installments" class="mb-1 block text-sm font-semibold">Quantidade de parcelas</label>
@@ -291,7 +298,7 @@
                         </div>
                         <div>
                             <label for="agreement-first" class="mb-1 block text-sm font-semibold">Primeiro vencimento</label>
-                            <input id="agreement-first" wire:model="agreementFirstDue" type="date"
+                            <input id="agreement-first" wire:model="agreementFirstDue" type="date" @readonly($isCardAgreement)
                                 class="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm">
                             @error('agreementFirstDue') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
                         </div>
