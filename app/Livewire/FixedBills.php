@@ -180,6 +180,37 @@ class FixedBills extends Component
             : 'Conta fixa pausada. Os pagamentos já registrados foram preservados.');
     }
 
+    /**
+     * Exclui um cadastro e cancela apenas cobranças sem pagamentos.
+     * Pagamentos integrais e parciais continuam no histórico financeiro.
+     */
+    public function deleteFixed(int $id): void
+    {
+        DB::transaction(function () use ($id): void {
+            $fixed = RecurringBill::query()
+                ->where('user_id', Auth::id())
+                ->lockForUpdate()
+                ->findOrFail($id);
+
+            $occurrences = ScheduledBill::query()
+                ->where('user_id', Auth::id())
+                ->where('recurring_bill_id', $fixed->id)
+                ->lockForUpdate()
+                ->get();
+
+            foreach ($occurrences as $bill) {
+                if ($bill->daily_expense_id === null && $bill->receivedCents() === 0) {
+                    $bill->delete();
+                }
+            }
+
+            $fixed->delete();
+        }, 3);
+
+        $this->closeFixedForm();
+        session()->flash('success', 'Cadastro excluído. Cobranças não pagas foram canceladas; pagamentos já realizados foram preservados.');
+    }
+
     public function openOccurrence(int $id): void
     {
         $fixed = $this->ownedFixed($id);
