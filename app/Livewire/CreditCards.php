@@ -9,6 +9,7 @@ use App\Models\CreditCardInvoiceCharge;
 use App\Models\CreditCardInvoicePayment;
 use App\Models\FinancialAccount;
 use App\Services\ScheduleCreditCardInstallments;
+use App\Services\DepositCardLimit;
 use App\Support\CreditCardCycle;
 use App\Support\CreditCardLedger;
 use App\Support\FinancialBalance;
@@ -30,6 +31,14 @@ class CreditCards extends Component
         'educacao' => 'Educação',
         'outros' => 'Outros',
     ];
+
+    public bool $depositFormOpen = false;
+    public string $depositCardId = '';
+    public string $depositAccountId = '';
+    public string $depositAmount = 'R$ 0,00';
+    public string $depositOn = '';
+    public string $depositNotes = '';
+    public int $depositFormVersion = 0;
 
     public string $selectedCardId = '';
     public string $selectedInvoiceId = '';
@@ -94,6 +103,50 @@ class CreditCards extends Component
         $this->resetInterestForm();
         $this->resetPaymentForm();
         $this->resetAdvanceForm();
+    }
+
+    public function openDepositForm(int $cardId): void
+    {
+        $this->ownedCard($cardId);
+        $this->resetValidation();
+        $this->depositCardId = (string) $cardId;
+        $this->depositAccountId = (string) (FinancialAccount::query()
+            ->where('user_id', Auth::id())->where('active', true)
+            ->orderBy('name')->value('id') ?? '');
+        $this->depositAmount = 'R$ 0,00';
+        $this->depositOn = now()->toDateString();
+        $this->depositNotes = '';
+        $this->depositFormVersion++;
+        $this->depositFormOpen = true;
+    }
+
+    public function closeDepositForm(): void
+    {
+        $this->depositFormOpen = false;
+        $this->resetValidation();
+    }
+
+    public function saveDeposit(DepositCardLimit $deposits): void
+    {
+        if (! $this->depositFormOpen) {
+            return;
+        }
+
+        $userId = (int) Auth::id();
+        $data = $this->validate([
+            'depositCardId' => ['required', 'integer', Rule::exists('credit_cards', 'id')->where('user_id', $userId)->where('active', true)],
+            'depositAccountId' => ['required', 'integer', Rule::exists('financial_accounts', 'id')->where('user_id', $userId)->where('active', true)],
+            'depositAmount' => ['required', 'string'],
+            'depositOn' => ['required', 'date_format:Y-m-d', 'before_or_equal:today'],
+            'depositNotes' => ['nullable', 'string', 'max:450'],
+        ]);
+
+        $amountCents = $this->moneyCents($data['depositAmount'], 'depositAmount');
+        $deposits->execute($userId, (int) $data['depositCardId'], (int) $data['depositAccountId'],
+            $amountCents, $data['depositOn'], $data['depositNotes'] ?? null);
+
+        $this->closeDepositForm();
+        session()->flash('success', 'Depósito registrado. O saldo disponível foi reduzido e o limite garantido foi aumentado sem gerar despesa.');
     }
 
     public function openCardForm(): void
@@ -547,7 +600,13 @@ class CreditCards extends Component
             'card' => $item,
             'debt_cents' => $ledger->totalDebt($item),
             'best_on' => $cycle->nextBestPurchaseDate($item),
+            'guaranteed_cents' => $item->guaranteedCents(),
+            'effective_limit_cents' => $item->effectiveLimitCents(),
         ]);
+
+        $depositHistory = \App\Models\CardLimitDeposit::query()
+            ->where('user_id', Auth::id())->with(['card', 'financialAccount'])
+            ->orderByDesc('deposited_on')->orderByDesc('id')->limit(12)->get();
 
         $accounts = FinancialAccount::query()
             ->where('user_id', Auth::id())
@@ -565,6 +624,8 @@ class CreditCards extends Component
             'advanceSelectedCents' => $advanceSelectedCents,
             'advanceOptions' => $advanceOptions,
             'accounts' => $accounts,
+            'depositHistory' => $depositHistory,
+            'totalGuaranteedCents' => $summary->sum('guaranteed_cents'),
             'categories' => self::CATEGORIES,
             'totalDebtCents' => $summary->sum('debt_cents'),
         ])->layout('layouts.app');
