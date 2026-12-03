@@ -110,12 +110,12 @@
                         <div class="font-semibold tabular-nums lg:col-span-2">
                             R$ {{ \App\Support\FinancialBalance::formatted($row['amount_cents']) }}
                             @unless ($bill)
-                                <p class="mt-1 text-xs font-normal text-slate-500">Previsão — confirme o valor para enviar a Pagamentos</p>
+                                <p class="mt-1 text-xs font-normal text-slate-500">Valor cadastrado — já disponível em Pagamentos</p>
                             @endunless
                         </div>
                         <div class="lg:col-span-1">
                             <span class="text-xs font-semibold {{ $row['paid'] ? 'text-emerald-700' : ($row['due_on']->isPast() ? 'text-amber-700' : 'text-slate-600') }}">
-                                {{ $row['paid'] ? 'Paga' : ($bill ? ($row['due_on']->isPast() ? 'Vencida' : 'A pagar') : 'Prevista') }}
+                                {{ $row['paid'] ? 'Paga' : ($row['due_on']->isPast() ? 'Vencida' : 'A pagar') }}
                             </span>
                         </div>
                         <div class="flex min-w-0 flex-wrap items-center gap-2 lg:col-span-3 lg:justify-end">
@@ -125,7 +125,7 @@
                                 @if ($fixed->active || $bill)
                                     <button type="button" wire:click="openOccurrence({{ $fixed->id }})"
                                         class="rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold hover:bg-slate-100">
-                                        {{ $bill ? 'Alterar valor' : 'Informar valor' }}
+                                        {{ $bill ? 'Alterar valor' : 'Ajustar valor' }}
                                     </button>
                                 @endif
                                 @if ($bill)
@@ -133,6 +133,11 @@
                                         class="rounded-lg bg-slate-900 px-3 py-2 text-xs font-semibold text-white hover:bg-slate-800">
                                         Pagar
                                     </button>
+                                @elseif ($fixed->active)
+                                    <a href="{{ route('pagamentos.index') }}"
+                                        class="rounded-lg bg-slate-900 px-3 py-2 text-xs font-semibold text-white hover:bg-slate-800">
+                                        Pagar
+                                    </a>
                                 @endif
                             @endif
                             <button type="button" wire:click="openFixedForm({{ $fixed->id }})"
@@ -343,7 +348,7 @@
                             class="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm">
                         @error('occurrenceDueOn') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
                     </div>
-                    <p class="text-xs text-slate-500">Salvar esta cobrança não significa que ela foi paga.</p>
+                    <p class="text-xs text-slate-500">A conta já aparece em Pagamentos pelo valor cadastrado. Altere aqui somente se a cobrança deste mês for diferente.</p>
                     <div class="flex flex-wrap gap-2">
                         <button type="submit" class="rounded-xl bg-slate-900 px-5 py-2.5 text-sm font-semibold text-white">Confirmar cobrança</button>
                         <button type="button" wire:click="closeOccurrence" class="rounded-xl border px-5 py-2.5 text-sm">Cancelar</button>
