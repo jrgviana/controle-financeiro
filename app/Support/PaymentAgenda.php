@@ -21,9 +21,9 @@ class PaymentAgenda
     /**
      * Lista compromissos até o mês selecionado sem modificar o banco.
      *
-     * Contas recorrentes com valor e vencimento cadastrados já são compromissos
-     * a pagar. O valor previsto pode ser ajustado por competência, mas a
-     * ausência desse ajuste não impede a cobrança de aparecer.
+     * Uma conta cadastrada vale para a primeira competência. Somente contas
+     * com repeat_monthly habilitado geram previsões automaticamente depois dela.
+     * Ocorrências já registradas e adiamentos são sempre preservados.
      * Para cartões, pagamentos são alocados cronologicamente sobre as
      * parcelas/encargos: saldos transportados NÃO são novas dívidas.
      */
@@ -78,11 +78,12 @@ class PaymentAgenda
                 }
 
                 $key = 'recurring:'.$plan->id.':'.$period;
-                // Todo compromisso ativo entra automaticamente em Pagamentos.
-                // Compromissos pausados preservam apenas competências já
-                // materializadas ou adiadas; não geram novas cobranças.
+                // Não replica valores de contas sem repetição explícita.
+                // Registros realmente lançados e adiamentos continuam no histórico.
                 $deferred = $priorDeferred->get($key)?->last();
-                if (($plan->active || $bill !== null || $deferred !== null) && $bill?->daily_expense_id === null) {
+                $isFirstMonth = $cursor->format('Y-m') === $plan->starts_on->format('Y-m');
+                $shouldProject = $plan->active && ($isFirstMonth || $plan->repeat_monthly);
+                if (($shouldProject || $bill !== null || $deferred !== null) && $bill?->daily_expense_id === null) {
                     $due = $bill?->due_on
                         ? CarbonImmutable::parse($bill->due_on->toDateString())
                         : $cursor->addDays(min($plan->due_day, $cursor->daysInMonth) - 1);
