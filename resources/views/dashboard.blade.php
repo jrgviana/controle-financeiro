@@ -392,7 +392,7 @@
                             </div>
                             <div class="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
                                 <span>Limite: {{ $money($card['limit_cents']) }}</span>
-                                <span>Disponível: {{ $money($card['remaining_cents']) }}</span>
+                                <span class="{{ $card['remaining_cents'] < 0 ? 'font-semibold text-red-700' : '' }}">Disponível: {{ $card['remaining_cents'] < 0 ? '−R$ '.\App\Support\FinancialBalance::formatted($card['remaining_cents']) : $money($card['remaining_cents']) }}</span>
                             </div>
                         @else
                             <p class="mt-2 text-xs text-slate-500">Limite não informado</p>
