@@ -244,17 +244,19 @@
     </section>
 
     @if ($agreementOpen)
-        <div class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-3 sm:p-6">
+        <div class="fixed inset-0 z-50 flex items-center justify-center overflow-hidden bg-slate-950/60 p-3 sm:p-5">
             <div role="dialog" aria-modal="true" aria-labelledby="agreement-title"
-                class="max-h-[94vh] w-full max-w-xl overflow-y-auto rounded-2xl bg-white p-5 shadow-2xl sm:p-6">
-                <div class="flex items-start justify-between gap-3">
-                    <div>
+                class="flex min-h-0 w-full max-w-xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl"
+                style="max-height: calc(100vh - 24px); max-height: calc(100dvh - 24px);">
+                <div class="flex shrink-0 items-start justify-between gap-3 border-b border-slate-100 px-4 py-3 sm:px-5">
+                    <div class="min-w-0">
                         <h2 id="agreement-title" class="text-lg font-semibold">Criar acordo de pagamento</h2>
                         <p class="mt-1 text-xs text-slate-500">{{ $agreementKeys ? count($agreementKeys) : 0 }} compromisso(s) selecionado(s)</p>
                     </div>
                     <button type="button" wire:click="closeAgreement" class="rounded-lg border border-slate-200 px-3 py-2 text-sm">Fechar</button>
                 </div>
-                <form wire:submit="createAgreement" class="mt-5 space-y-4">
+                <form wire:submit="createAgreement" class="flex min-h-0 flex-1 flex-col">
+                    <div class="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-4 py-4 sm:px-5" style="-webkit-overflow-scrolling: touch;">
                     <div>
                         <label for="agreement-description" class="mb-1 block text-sm font-semibold">Descrição do acordo</label>
                         <input id="agreement-description" wire:model="agreementDescription" required maxlength="160"
@@ -314,7 +316,8 @@
                     </div>
                     @error('agreementSelection') <p class="text-xs font-medium text-red-600">{{ $message }}</p> @enderror
                     <p class="text-xs text-slate-500">Confirme apenas após fechar o acordo com o credor. O valor original deixa de ser cobrado separadamente; somente as parcelas serão pagas, sem saída de saldo na criação.</p>
-                    <div class="flex flex-wrap gap-2">
+                    </div>
+                    <div class="flex shrink-0 flex-wrap gap-2 border-t border-slate-100 bg-white px-4 py-3 sm:px-5">
                         <button type="submit" wire:loading.attr="disabled" wire:target="createAgreement"
                             class="rounded-xl bg-indigo-700 px-5 py-3 text-sm font-semibold text-white disabled:opacity-50">Confirmar acordo</button>
                         <button type="button" wire:click="closeAgreement" class="rounded-xl border border-slate-200 px-5 py-3 text-sm">Cancelar</button>
