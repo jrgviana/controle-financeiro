@@ -54,8 +54,7 @@ class RecordCreditCardPurchase
             // somente para a primeira prestação. Toda a dívida em aberto
             // compromete o limite até ser efetivamente paga.
             // O bloqueio no cartão serializa compras simultâneas do mesmo cartão.
-            if ($card->credit_limit !== null) {
-                $limitCents = FinancialBalance::cents($card->credit_limit);
+            if (($limitCents = $card->effectiveLimitCents()) !== null) {
                 $usedCents = app(CreditCardLedger::class)->totalDebt($card);
                 $availableCents = max(0, $limitCents - $usedCents);
 
