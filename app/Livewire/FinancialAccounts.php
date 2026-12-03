@@ -284,6 +284,7 @@ class FinancialAccounts extends Component
             ->withSum('incomingTransfers as transfers_received', 'amount')
             ->withSum('outgoingTransfers as transfers_sent', 'amount')
             ->withSum('creditCardPayments as card_payments', 'amount')
+            ->withSum('cardLimitDeposits as card_limit_deposits_total', 'amount')
             ->get();
 
         $activeAccounts = $accounts->where('active', true);
