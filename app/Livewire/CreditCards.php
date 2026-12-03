@@ -653,14 +653,22 @@ class CreditCards extends Component
             ->filter(fn ($row) => in_array($row->id, $selectedAdvanceIds, true))
             ->sum(fn ($row) => FinancialBalance::cents($row->amount));
 
-        $summary = $cards->map(fn ($item) => [
-            'card' => $item,
-            'debt_cents' => $ledger->totalDebt($item),
-            'best_on' => $cycle->nextBestPurchaseDate($item),
-            'guaranteed_cents' => $item->guaranteedCents(),
-            'effective_limit_cents' => $item->effectiveLimitCents(),
-            'withdrawable_cents' => min($item->guaranteedCents(), max(0, ($item->effectiveLimitCents() ?? 0) - $ledger->totalDebt($item))),
-        ]);
+        $summary = $cards->map(function (CreditCard $item) use ($ledger, $cycle): array {
+            $debt = $ledger->totalDebt($item);
+            $limit = $item->effectiveLimitCents();
+            $guaranteed = $item->guaranteedCents();
+            $available = $limit === null ? null : max(0, $limit - $debt);
+
+            return [
+                'card' => $item,
+                'debt_cents' => $debt,
+                'best_on' => $cycle->nextBestPurchaseDate($item),
+                'guaranteed_cents' => $guaranteed,
+                'effective_limit_cents' => $limit,
+                'available_limit_cents' => $available,
+                'withdrawable_cents' => min($guaranteed, $available ?? 0),
+            ];
+        });
 
         $depositHistory = \App\Models\CardLimitDeposit::query()
             ->where('user_id', Auth::id())->with(['card', 'financialAccount'])
