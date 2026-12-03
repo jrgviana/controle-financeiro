@@ -657,7 +657,7 @@ class CreditCards extends Component
             $debt = $ledger->totalDebt($item);
             $limit = $item->effectiveLimitCents();
             $guaranteed = $item->guaranteedCents();
-            $available = $limit === null ? null : max(0, $limit - $debt);
+            $available = $limit === null ? null : ($limit - $debt);
 
             return [
                 'card' => $item,
@@ -666,7 +666,7 @@ class CreditCards extends Component
                 'guaranteed_cents' => $guaranteed,
                 'effective_limit_cents' => $limit,
                 'available_limit_cents' => $available,
-                'withdrawable_cents' => min($guaranteed, $available ?? 0),
+                'withdrawable_cents' => max(0, min($guaranteed, $available ?? 0)),
             ];
         });
 
