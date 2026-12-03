@@ -10,6 +10,7 @@ use App\Models\CreditCardInvoicePayment;
 use App\Models\DailyExpense;
 use App\Models\FinancialAccount;
 use App\Models\PaymentPostponement;
+use App\Models\PaymentAgreementSource;
 use App\Models\ReceivedIncome;
 use App\Models\RecurringBill;
 use App\Models\ScheduledBill;
@@ -153,7 +154,9 @@ class PaymentAgenda
                     'id' => $bill->id,
                     'period' => null,
                     'description' => $bill->description,
-                    'detail' => 'Conta cadastrada',
+                    'detail' => $bill->payment_agreement_id !== null
+                    ? 'Acordo · Parcela '.$bill->agreement_installment_number
+                    : 'Conta cadastrada',
                     'due_on' => $due,
                     'amount_cents' => $remaining,
                     'paid_cents' => $paid,
@@ -200,6 +203,12 @@ class PaymentAgenda
                 ]);
             }
         }
+
+        // Contas incorporadas a acordo deixam de ser cobradas individualmente.
+        // As novas parcelas, criadas como contas avulsas, são mantidas na lista.
+        $agreementSourceKeys = PaymentAgreementSource::query()->where('user_id', $userId)
+            ->pluck('payable_key')->all();
+        $rows = $rows->reject(fn ($row) => in_array($row['key'], $agreementSourceKeys, true))->values();
 
         // A dívida permanece com o vencimento original; apenas sua
         // apresentação é adiada ao mês seguinte após a decisão do usuário
