@@ -35,9 +35,15 @@ class CreditCard extends Model
         return $this->hasMany(CardLimitDeposit::class);
     }
 
+    public function limitWithdrawals(): HasMany
+    {
+        return $this->hasMany(CardLimitWithdrawal::class);
+    }
+
     public function guaranteedCents(): int
     {
-        return (int) \App\Support\FinancialBalance::cents($this->limitDeposits()->sum('amount'));
+        return max(0, \App\Support\FinancialBalance::cents($this->limitDeposits()->sum('amount'))
+            - \App\Support\FinancialBalance::cents($this->limitWithdrawals()->sum('amount')));
     }
 
     public function effectiveLimitCents(): ?int
