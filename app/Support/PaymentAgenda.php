@@ -21,11 +21,9 @@ class PaymentAgenda
     /**
      * Lista compromissos até o mês selecionado sem modificar o banco.
      *
-     * O cadastro de recorrência é apenas uma previsão: entra em Pagamentos
-     * somente depois de confirmar a cobrança do mês em Contas mensais.
-     * Contas confirmadas e não pagas mantêm o vencimento original nos meses
-     * seguintes. Adiamentos registrados antes desta regra também continuam
-     * válidos.
+     * Contas recorrentes com valor e vencimento cadastrados já são compromissos
+     * a pagar. O valor previsto pode ser ajustado por competência, mas a
+     * ausência desse ajuste não impede a cobrança de aparecer.
      * Para cartões, pagamentos são alocados cronologicamente sobre as
      * parcelas/encargos: saldos transportados NÃO são novas dívidas.
      */
@@ -80,16 +78,18 @@ class PaymentAgenda
                 }
 
                 $key = 'recurring:'.$plan->id.':'.$period;
-                // Cadastro recorrente não é uma cobrança. Só consta na lista
-                // se a competência foi confirmada ou se o usuário já havia
-                // registrado um adiamento explícito antes desta alteração.
+                // Todo compromisso ativo entra automaticamente em Pagamentos.
+                // Compromissos pausados preservam apenas competências já
+                // materializadas ou adiadas; não geram novas cobranças.
                 $deferred = $priorDeferred->get($key)?->last();
-                if (($bill !== null || $deferred !== null) && $bill?->daily_expense_id === null) {
+                if (($plan->active || $bill !== null || $deferred !== null) && $bill?->daily_expense_id === null) {
                     $due = $bill?->due_on
                         ? CarbonImmutable::parse($bill->due_on->toDateString())
                         : $cursor->addDays(min($plan->due_day, $cursor->daysInMonth) - 1);
                     $remaining = $bill?->remainingCents()
-                        ?? FinancialBalance::cents($deferred->remaining_amount);
+                        ?? ($deferred !== null
+                            ? FinancialBalance::cents($deferred->remaining_amount)
+                            : FinancialBalance::cents($plan->planned_amount));
                     $paid = $bill?->receivedCents() ?? 0;
 
                     if ($remaining > 0) {
