@@ -1,0 +1,102 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\PaymentAgreement;
+use App\Models\PaymentAgreementSource;
+use App\Models\RecurringBill;
+use App\Models\ScheduledBill;
+use App\Support\FinancialBalance;
+use App\Support\PaymentAgenda;
+use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+
+class CreatePaymentAgreement
+{
+    public function execute(
+        int $userId, array $keys, string $month, string $description,
+        int $interest, int $penalty, int $other, int $installments,
+        string $firstDue, ?string $notes = null
+    ): PaymentAgreement {
+        $keys = array_values(array_unique($keys));
+
+        if (count($keys) < 1 || count($keys) > 30 || $installments < 1 || $installments > 60
+            || $interest < 0 || $penalty < 0 || $other < 0
+            || $interest > 99999999999 || $penalty > 99999999999 || $other > 99999999999
+            || trim($description) === '' || mb_strlen($description) > 160
+            || !preg_match('/^\d{4}-\d{2}-\d{2}$/D', $firstDue)
+            || !preg_match('/^\d{4}-\d{2}$/D', $month)) {
+            throw ValidationException::withMessages(['agreementSelection' => 'Confira as contas, encargos, parcelas e datas do acordo.']);
+        }
+
+        return DB::transaction(function () use ($userId, $keys, $month, $description, $interest, $penalty, $other, $installments, $firstDue, $notes): PaymentAgreement {
+            // Impede acordos concorrentes de usarem a mesma fonte recorrente.
+            $recurringIds = collect($keys)->filter(fn ($key) => str_starts_with($key, 'recurring:'))
+                ->map(fn ($key) => (int) explode(':', $key)[1])->unique()->sort()->values()->all();
+            $billIds = collect($keys)->filter(fn ($key) => str_starts_with($key, 'bill:'))
+                ->map(fn ($key) => (int) explode(':', $key)[1])->unique()->sort()->values()->all();
+
+            RecurringBill::query()->where('user_id', $userId)->whereIn('id', $recurringIds)
+                ->orderBy('id')->lockForUpdate()->get();
+            ScheduledBill::query()->where('user_id', $userId)->whereIn('id', $billIds)
+                ->orderBy('id')->lockForUpdate()->get();
+
+            $already = PaymentAgreementSource::query()->where('user_id', $userId)
+                ->whereIn('payable_key', $keys)->exists();
+            if ($already) {
+                throw ValidationException::withMessages(['agreementSelection' => 'Uma das contas já foi incluída em outro acordo.']);
+            }
+
+            $agenda = app(PaymentAgenda::class)->forMonth($userId, $month)['pending'];
+            $rows = collect($keys)->map(fn ($key) => $agenda->firstWhere('key', $key));
+            if ($rows->contains(null) || $rows->contains(fn ($row) => !in_array($row['kind'], ['bill', 'recurring'], true))) {
+                throw ValidationException::withMessages([
+                    'agreementSelection' => 'Selecione apenas contas mensais ou avulsas ainda pendentes. Faturas nativas de cartão permanecem no módulo Cartões.',
+                ]);
+            }
+
+            $principal = $rows->sum('amount_cents');
+            $total = $principal + $interest + $penalty + $other;
+            if ($principal <= 0 || $total > 99999999999 || $installments > $total) {
+                throw ValidationException::withMessages(['agreementSelection' => 'O valor total não comporta essa quantidade de parcelas.']);
+            }
+
+            $decimal = static fn (int $cents): string => number_format($cents / 100, 2, '.', '');
+            $agreement = PaymentAgreement::create([
+                'user_id' => $userId, 'description' => trim($description),
+                'agreed_on' => now()->toDateString(),
+                'principal' => $decimal($principal), 'interest' => $decimal($interest),
+                'penalty' => $decimal($penalty), 'other_charges' => $decimal($other),
+                'total' => $decimal($total), 'installments_count' => $installments,
+                'first_due_on' => $firstDue, 'notes' => trim($notes ?? '') ?: null,
+            ]);
+
+            foreach ($rows as $row) {
+                PaymentAgreementSource::create([
+                    'user_id' => $userId, 'payment_agreement_id' => $agreement->id,
+                    'payable_key' => $row['key'], 'description' => $row['description'],
+                    'original_due_on' => $row['due_on']->toDateString(),
+                    'outstanding_amount' => $decimal($row['amount_cents']),
+                ]);
+            }
+
+            $firstDate = CarbonImmutable::parse($firstDue);
+            $base = intdiv($total, $installments);
+            $remainder = $total % $installments;
+            for ($i = 0; $i < $installments; $i++) {
+                ScheduledBill::create([
+                    'user_id' => $userId, 'payment_agreement_id' => $agreement->id,
+                    'agreement_installment_number' => $i + 1,
+                    'description' => trim($description).' · Acordo '.($i + 1).'/'.$installments,
+                    'category' => 'outros',
+                    'due_on' => $firstDate->addMonthsNoOverflow($i)->toDateString(),
+                    'amount' => $decimal($base + ($i === $installments - 1 ? $remainder : 0)),
+                    'notes' => 'Parcela do acordo #'.$agreement->id,
+                ]);
+            }
+
+            return $agreement;
+        }, 3);
+    }
+}
