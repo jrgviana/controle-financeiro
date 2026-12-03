@@ -85,14 +85,14 @@
             <div class="divide-y divide-slate-100">
                 @forelse ($agenda['pending'] as $entry)
                     <div wire:key="due-{{ $entry['key'] }}"
-                        class="grid min-w-0 grid-cols-1 gap-x-4 gap-y-3 px-4 py-4 text-sm lg:grid-cols-[minmax(0,2fr)_minmax(140px,0.85fr)_minmax(120px,0.75fr)_minmax(295px,1.5fr)] lg:items-center">
-                        <div class="grid min-w-0 grid-cols-[18px_minmax(0,1fr)] items-start gap-3">
+                        class="grid min-w-0 grid-cols-1 gap-x-4 gap-y-3 px-4 py-4 text-sm lg:grid-cols-12 lg:items-center">
+                        <div class="flex min-w-0 items-start gap-3 lg:col-span-4">
                             @if (in_array($entry['kind'], ['bill', 'recurring'], true) && ! str_contains($entry['detail'], 'Acordo · Parcela'))
                                 <input type="checkbox" wire:model.live="agreementKeys" value="{{ $entry['key'] }}"
                                     aria-label="Selecionar {{ $entry['description'] }} para acordo"
-                                    class="mt-1 size-4 shrink-0 accent-indigo-700">
+                                    class="mt-1 h-4 w-4 shrink-0 accent-indigo-700">
                             @else
-                                <span class="block h-4 w-[18px]" aria-hidden="true"></span>
+                                <span class="block h-4 w-4 shrink-0" aria-hidden="true"></span>
                             @endif
                             <div class="min-w-0">
                             <p class="break-words font-semibold text-slate-900">{{ $entry['description'] }}</p>
@@ -104,14 +104,14 @@
                             @endif
                             </div>
                         </div>
-                        <div class="min-w-0 text-xs lg:pl-1">
+                        <div class="min-w-0 text-xs lg:col-span-2">
                             <p class="text-slate-500">Vence {{ $entry['due_on']->format('d/m/Y') }}</p>
                             <p class="mt-1 font-semibold {{ $entry['status'] === 'Vencida' ? 'text-amber-700' : 'text-slate-600' }}">
                                 {{ $entry['status'] }}
                             </p>
                         </div>
-                        <strong class="whitespace-nowrap tabular-nums lg:text-right">R$ {{ \App\Support\FinancialBalance::formatted($entry['amount_cents']) }}</strong>
-                        <div class="flex min-w-0 flex-wrap items-center gap-2 lg:justify-end">
+                        <strong class="whitespace-nowrap tabular-nums lg:col-span-2 lg:text-right">R$ {{ \App\Support\FinancialBalance::formatted($entry['amount_cents']) }}</strong>
+                        <div class="flex min-w-0 flex-wrap items-center gap-2 lg:col-span-4 lg:justify-end">
                             <button type="button" wire:click="openPayment('{{ $entry['key'] }}')"
                                 class="rounded-lg bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800">
                                 Pagar
