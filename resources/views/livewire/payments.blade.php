@@ -246,34 +246,36 @@
     </section>
 
     @if ($agreementOpen)
-        <div class="fixed inset-0 z-50 flex items-center justify-center overflow-hidden bg-slate-950/60 p-3 sm:p-5">
+        <div class="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-slate-950/60 p-3 sm:p-4"
+             style="scrollbar-width: none; -ms-overflow-style: none;">
             <div role="dialog" aria-modal="true" aria-labelledby="agreement-title"
-                class="flex min-h-0 w-full max-w-xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl"
-                style="max-height: calc(100vh - 24px); max-height: calc(100dvh - 24px);">
-                <div class="flex shrink-0 items-start justify-between gap-3 border-b border-slate-100 px-4 py-3 sm:px-5">
+                 class="my-auto w-full max-w-4xl overflow-hidden rounded-2xl bg-white shadow-2xl">
+                <div class="flex items-center justify-between gap-3 border-b border-slate-100 px-4 py-3 sm:px-6">
                     <div class="min-w-0">
                         <h2 id="agreement-title" class="text-lg font-semibold">Criar acordo de pagamento</h2>
-                        <p class="mt-1 text-xs text-slate-500">{{ $agreementKeys ? count($agreementKeys) : 0 }} compromisso(s) selecionado(s)</p>
+                        <p class="text-xs text-slate-500">{{ count($agreementKeys) }} compromisso(s) selecionado(s)</p>
                     </div>
-                    <button type="button" wire:click="closeAgreement" class="rounded-lg border border-slate-200 px-3 py-2 text-sm">Fechar</button>
+                    <button type="button" wire:click="closeAgreement" class="shrink-0 rounded-lg border border-slate-200 px-3 py-2 text-sm">Fechar</button>
                 </div>
-                <form wire:submit="createAgreement" class="flex min-h-0 flex-1 flex-col">
-                    <div class="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-4 py-4 sm:px-5" style="-webkit-overflow-scrolling: touch;">
-                    <div>
-                        <label for="agreement-description" class="mb-1 block text-sm font-semibold">Descrição do acordo</label>
-                        <input id="agreement-description" wire:model="agreementDescription" required maxlength="160"
-                            class="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm">
-                    </div>
-                    <div class="rounded-xl bg-indigo-50 p-3">
-                        <p class="text-xs text-slate-600">Saldo original somado (somente valores pendentes)</p>
-                        <p class="mt-1 text-xl font-bold tabular-nums">R$ {{ \App\Support\FinancialBalance::formatted($agreementPrincipalCents) }}</p>
-                        <div class="mt-2 space-y-1 text-xs text-slate-700">
-                            @foreach ($agreementableRows->whereIn('key', $agreementKeys) as $source)
-                                <p>{{ $source['description'] }} · R$ {{ \App\Support\FinancialBalance::formatted($source['amount_cents']) }}</p>
-                            @endforeach
+                <form wire:submit="createAgreement" class="space-y-3 px-4 py-4 sm:px-6">
+                    <div class="grid gap-3 md:grid-cols-2">
+                        <div>
+                            <label for="agreement-description" class="mb-1 block text-sm font-semibold">Descrição do acordo</label>
+                            <input id="agreement-description" wire:model="agreementDescription" required maxlength="160"
+                                class="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm">
+                            @error('agreementDescription') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
+                        </div>
+                        <div class="rounded-xl bg-indigo-50 px-4 py-2.5">
+                            <p class="text-xs text-slate-600">Saldo original dos compromissos</p>
+                            <p class="text-xl font-bold tabular-nums">R$ {{ \App\Support\FinancialBalance::formatted($agreementPrincipalCents) }}</p>
+                            <div class="mt-1 max-h-16 overflow-y-auto text-xs text-slate-700" style="scrollbar-width: none;">
+                                @foreach ($agreementableRows->whereIn('key', $agreementKeys) as $source)
+                                    <p>{{ $source['description'] }} · R$ {{ \App\Support\FinancialBalance::formatted($source['amount_cents']) }}</p>
+                                @endforeach
+                            </div>
                         </div>
                     </div>
-                    <div class="grid gap-3 sm:grid-cols-2">
+                    <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                         <div>
                             <label for="agreement-installments" class="mb-1 block text-sm font-semibold">Quantidade de parcelas</label>
                             <input id="agreement-installments" wire:model.live="agreementInstallments" type="number" min="1" max="60"
@@ -287,6 +289,18 @@
                                 class="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm tabular-nums">
                             @error('agreementInstallmentAmount') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
                         </div>
+                        <div>
+                            <label for="agreement-first" class="mb-1 block text-sm font-semibold">Primeiro vencimento</label>
+                            <input id="agreement-first" wire:model="agreementFirstDue" type="date"
+                                class="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm">
+                            @error('agreementFirstDue') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
+                        </div>
+                        <div>
+                            <label for="agreement-notes" class="mb-1 block text-sm font-semibold">Credor / observações</label>
+                            <input id="agreement-notes" wire:model="agreementNotes" type="text" maxlength="500"
+                                class="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm">
+                            @error('agreementNotes') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
+                        </div>
                     </div>
                     @php
                         $partsPreview = max(1, min(60, (int) $agreementInstallments));
@@ -294,35 +308,25 @@
                         $agreementTotalPreview = $partsPreview * $installmentPreview;
                         $agreementChargesPreview = $agreementTotalPreview - $agreementPrincipalCents;
                     @endphp
-                    <div class="rounded-xl border border-indigo-100 p-3">
-                        <p class="text-xs text-slate-600">Total negociado</p>
-                        <p class="mt-1 text-xl font-bold tabular-nums text-indigo-700">R$ {{ \App\Support\FinancialBalance::formatted($agreementTotalPreview) }}</p>
-                        <p class="mt-1 text-sm font-medium {{ $agreementChargesPreview >= 0 ? 'text-slate-700' : 'text-red-700' }}">
-                            {{ $agreementChargesPreview >= 0 ? 'Juros / mora / encargos incluídos:' : 'Diferença abaixo do valor original:' }}
-                            R$ {{ \App\Support\FinancialBalance::formatted(abs($agreementChargesPreview)) }}
-                        </p>
-                        @if ($agreementChargesPreview < 0)
-                            <p class="mt-1 text-xs text-red-700">O total das parcelas precisa cobrir o saldo original da dívida.</p>
-                        @endif
+                    <div class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-indigo-100 bg-indigo-50/40 px-4 py-3">
+                        <div>
+                            <p class="text-xs text-slate-600">Total negociado</p>
+                            <p class="text-xl font-bold tabular-nums text-indigo-700">R$ {{ \App\Support\FinancialBalance::formatted($agreementTotalPreview) }}</p>
+                        </div>
+                        <div class="sm:text-right">
+                            <p class="text-xs text-slate-600">{{ $agreementChargesPreview >= 0 ? 'Juros / mora / encargos incluídos' : 'Diferença abaixo do valor original' }}</p>
+                            <p class="text-base font-semibold tabular-nums {{ $agreementChargesPreview >= 0 ? 'text-slate-800' : 'text-red-700' }}">R$ {{ \App\Support\FinancialBalance::formatted(abs($agreementChargesPreview)) }}</p>
+                        </div>
                     </div>
-                    <div>
-                        <label for="agreement-first" class="mb-1 block text-sm font-semibold">Primeiro vencimento</label>
-                        <input id="agreement-first" wire:model="agreementFirstDue" type="date"
-                            class="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm">
-                        @error('agreementFirstDue') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
-                    </div>
-                    <div>
-                        <label for="agreement-notes" class="mb-1 block text-sm font-semibold">Observações / credor (opcional)</label>
-                        <textarea id="agreement-notes" wire:model="agreementNotes" rows="2" maxlength="500"
-                            class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"></textarea>
-                    </div>
+                    @if ($agreementChargesPreview < 0)
+                        <p class="text-xs text-red-700">O total das parcelas precisa cobrir o saldo original da dívida.</p>
+                    @endif
                     @error('agreementSelection') <p class="text-xs font-medium text-red-600">{{ $message }}</p> @enderror
-                    <p class="text-xs text-slate-500">Confirme apenas após fechar o acordo com o credor. O valor original deixa de ser cobrado separadamente; somente as parcelas serão pagas, sem saída de saldo na criação.</p>
-                    </div>
-                    <div class="flex shrink-0 flex-wrap gap-2 border-t border-slate-100 bg-white px-4 py-3 sm:px-5">
+                    <p class="text-xs text-slate-500">Confirme após fechar o acordo com o credor. As parcelas substituem as cobranças originais, sem descontar saldo agora.</p>
+                    <div class="flex flex-wrap gap-2 border-t border-slate-100 pt-3">
                         <button type="submit" wire:loading.attr="disabled" wire:target="createAgreement"
-                            class="rounded-xl bg-indigo-700 px-5 py-3 text-sm font-semibold text-white disabled:opacity-50">Confirmar acordo</button>
-                        <button type="button" wire:click="closeAgreement" class="rounded-xl border border-slate-200 px-5 py-3 text-sm">Cancelar</button>
+                            class="rounded-xl bg-indigo-700 px-5 py-2.5 text-sm font-semibold text-white disabled:opacity-50">Confirmar acordo</button>
+                        <button type="button" wire:click="closeAgreement" class="rounded-xl border border-slate-200 px-5 py-2.5 text-sm">Cancelar</button>
                     </div>
                 </form>
             </div>
