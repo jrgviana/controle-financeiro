@@ -13,7 +13,7 @@ class ScheduledBill extends Model
 
     protected $fillable = [
         'user_id', 'description', 'category', 'due_on', 'amount', 'notes', 'daily_expense_id',
-        'recurring_bill_id', 'period_month',
+        'recurring_bill_id', 'period_month', 'payment_agreement_id', 'agreement_installment_number',
     ];
 
     protected function casts(): array
