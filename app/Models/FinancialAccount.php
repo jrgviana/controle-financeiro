@@ -45,6 +45,11 @@ class FinancialAccount extends Model
         return $this->hasMany(AccountTransfer::class, 'from_account_id');
     }
 
+    public function cardLimitDeposits(): HasMany
+    {
+        return $this->hasMany(CardLimitDeposit::class);
+    }
+
     public function creditCardPayments(): HasMany
     {
         return $this->hasMany(CreditCardInvoicePayment::class);
