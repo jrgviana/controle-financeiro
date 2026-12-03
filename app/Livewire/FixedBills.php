@@ -324,7 +324,7 @@ class FixedBills extends Component
     public function openOneOff(?int $id = null): void
     {
         $bill = $id !== null ? $this->ownedBill($id) : null;
-        if ($bill && ($bill->daily_expense_id !== null || $bill->recurring_bill_id !== null)) {
+        if ($bill && ($bill->daily_expense_id !== null || $bill->recurring_bill_id !== null || $bill->payment_agreement_id !== null)) {
             $this->addError('oneOffDescription', 'Esta conta não pode ser editada como avulsa.');
 
             return;
@@ -369,7 +369,7 @@ class FixedBills extends Component
 
         if ($this->editingOneOffId !== null) {
             $bill = $this->ownedBill($this->editingOneOffId);
-            if ($bill->daily_expense_id !== null || $bill->recurring_bill_id !== null) {
+            if ($bill->daily_expense_id !== null || $bill->recurring_bill_id !== null || $bill->payment_agreement_id !== null) {
                 throw ValidationException::withMessages(['oneOffDescription' => 'Conta já paga ou vinculada a outra competência.']);
             }
             if ($cents < $bill->receivedCents()) {
@@ -433,7 +433,7 @@ class FixedBills extends Component
     public function removeOneOff(int $id): void
     {
         $bill = $this->ownedBill($id);
-        if ($bill->recurring_bill_id !== null || $bill->daily_expense_id !== null || $bill->receivedCents() > 0) {
+        if ($bill->recurring_bill_id !== null || $bill->payment_agreement_id !== null || $bill->daily_expense_id !== null || $bill->receivedCents() > 0) {
             throw ValidationException::withMessages(['oneOffDescription' => 'Conta com pagamento registrado não pode ser cancelada.']);
         }
         $bill->delete();
