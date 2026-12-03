@@ -3,11 +3,13 @@
 namespace App\Livewire;
 
 use App\Models\CreditCardInvoice;
+use App\Models\PaymentAgreement;
 use App\Models\FinancialAccount;
 use App\Models\PaymentPostponement;
 use App\Models\RecurringBill;
 use App\Models\ScheduledBill;
 use App\Services\PayCreditCardInvoice;
+use App\Services\CreatePaymentAgreement;
 use App\Services\PayRecurringMonthlyBill;
 use App\Services\PayScheduledBill;
 use App\Services\PostponePayment;
@@ -22,6 +24,17 @@ use Livewire\Component;
 
 class Payments extends Component
 {
+    public bool $agreementOpen = false;
+    public array $agreementKeys = [];
+    public string $agreementDescription = '';
+    public string $agreementInterest = 'R$ 0,00';
+    public string $agreementPenalty = 'R$ 0,00';
+    public string $agreementOther = 'R$ 0,00';
+    public int $agreementInstallments = 1;
+    public string $agreementFirstDue = '';
+    public string $agreementNotes = '';
+    public ?int $selectedAgreementId = null;
+
     public string $selectedMonth = '';
     public bool $paymentOpen = false;
     public string $selectedPayableKey = '';
@@ -48,12 +61,107 @@ class Payments extends Component
         return app(PaymentAgenda::class)->forMonth((int) Auth::id(), $month);
     }
 
+    public function startAgreement(?string $key = null): void
+    {
+        $rows = $this->agenda()['pending']->filter(
+            fn ($row) => in_array($row['kind'], ['bill', 'recurring'], true)
+        );
+
+        $this->resetValidation();
+        if ($key !== null) {
+            abort_unless($rows->contains('key', $key), 404);
+            $this->agreementKeys = [$key];
+        } else {
+            $this->agreementKeys = array_values(array_intersect($this->agreementKeys, $rows->pluck('key')->all()));
+        }
+
+        if (count($this->agreementKeys) === 0) {
+            $this->addError('agreementSelection', 'Selecione ao menos uma conta para negociar.');
+            return;
+        }
+
+        $selected = $rows->whereIn('key', $this->agreementKeys);
+        $this->agreementDescription = $selected->count() === 1
+            ? 'Acordo · '.$selected->first()['description']
+            : 'Acordo de contas ('.$selected->count().' compromissos)';
+        $this->agreementInterest = 'R$ 0,00';
+        $this->agreementPenalty = 'R$ 0,00';
+        $this->agreementOther = 'R$ 0,00';
+        $this->agreementInstallments = 1;
+        $this->agreementFirstDue = now()->toDateString();
+        $this->agreementNotes = '';
+        $this->agreementOpen = true;
+        $this->closePayment();
+        $this->closePostpone();
+    }
+
+    public function closeAgreement(): void
+    {
+        $this->agreementOpen = false;
+        $this->resetValidation();
+    }
+
+    private function agreementMoney(string $value, string $field): int
+    {
+        if (! preg_match('/^R\$\s*(?:\d{1,3}(?:\.\d{3})+|\d+),\d{2}$/D', $value)) {
+            throw ValidationException::withMessages([$field => 'Informe um valor como R$ 125,50.']);
+        }
+
+        return (int) preg_replace('/\D/u', '', $value);
+    }
+
+    public function createAgreement(CreatePaymentAgreement $service): void
+    {
+        if (! $this->agreementOpen) {
+            return;
+        }
+
+        $this->validate([
+            'agreementKeys' => ['required', 'array', 'min:1', 'max:30'],
+            'agreementKeys.*' => ['required', 'string', 'distinct', 'max:160'],
+            'agreementDescription' => ['required', 'string', 'min:2', 'max:160'],
+            'agreementInterest' => ['required', 'string'],
+            'agreementPenalty' => ['required', 'string'],
+            'agreementOther' => ['required', 'string'],
+            'agreementInstallments' => ['required', 'integer', 'between:1,60'],
+            'agreementFirstDue' => ['required', 'date_format:Y-m-d'],
+            'agreementNotes' => ['nullable', 'string', 'max:500'],
+        ]);
+
+        $service->execute(
+            (int) Auth::id(), $this->agreementKeys, $this->selectedMonth,
+            $this->agreementDescription,
+            $this->agreementMoney($this->agreementInterest, 'agreementInterest'),
+            $this->agreementMoney($this->agreementPenalty, 'agreementPenalty'),
+            $this->agreementMoney($this->agreementOther, 'agreementOther'),
+            (int) $this->agreementInstallments, $this->agreementFirstDue,
+            $this->agreementNotes
+        );
+
+        $this->agreementKeys = [];
+        $this->closeAgreement();
+        session()->flash('success', 'Acordo criado. As contas originais foram substituídas por parcelas; nenhum saldo foi descontado.');
+    }
+
+    public function showAgreement(int $id): void
+    {
+        PaymentAgreement::query()->where('user_id', Auth::id())->findOrFail($id);
+        $this->selectedAgreementId = $id;
+    }
+
+    public function closeAgreementDetails(): void
+    {
+        $this->selectedAgreementId = null;
+    }
+
     public function goToMonth(string $month): void
     {
         if (preg_match('/^\d{4}-(?:0[1-9]|1[0-2])$/D', $month)) {
             $this->selectedMonth = $month;
             $this->closePayment();
             $this->closePostpone();
+            $this->closeAgreement();
+            $this->agreementKeys = [];
         }
     }
 
@@ -61,6 +169,8 @@ class Payments extends Component
     {
         $this->closePayment();
         $this->closePostpone();
+        $this->closeAgreement();
+        $this->agreementKeys = [];
     }
 
     private function selectedEntry(): ?array
@@ -279,7 +389,23 @@ class Payments extends Component
             ? $agenda['pending']->first(fn ($row) => $row['key'] === $this->selectedPostponeKey)
             : null;
 
+        $agreements = PaymentAgreement::query()
+            ->where('user_id', Auth::id())
+            ->with(['sources', 'installments.partialPayments.expense'])
+            ->orderByDesc('id')->get();
+        $selectedAgreement = $this->selectedAgreementId
+            ? $agreements->firstWhere('id', $this->selectedAgreementId) : null;
+        $agreementableRows = $agenda['pending']->filter(fn ($row) =>
+            in_array($row['kind'], ['bill', 'recurring'], true)
+        );
+        $selectedAgreementRows = $agreementableRows->whereIn('key', $this->agreementKeys);
+        $agreementPrincipalCents = $selectedAgreementRows->sum('amount_cents');
+
         return view('livewire.payments', [
+            'agreements' => $agreements,
+            'selectedAgreement' => $selectedAgreement,
+            'agreementableRows' => $agreementableRows,
+            'agreementPrincipalCents' => $agreementPrincipalCents,
             'agenda' => $agenda,
             'selectedRow' => $selectedRow,
             'postponeRow' => $postponeRow,
