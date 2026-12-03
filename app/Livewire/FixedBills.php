@@ -617,6 +617,7 @@ class FixedBills extends Component
         $oneOff = ScheduledBill::query()
             ->where('user_id', Auth::id())
             ->whereNull('recurring_bill_id')
+            ->whereNull('payment_agreement_id')
             ->whereBetween('due_on', [$monthStart, $monthEnd])
             ->with('payment.financialAccount')
             ->orderBy('due_on')->get();
