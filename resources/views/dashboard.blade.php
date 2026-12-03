@@ -39,7 +39,11 @@
                 <span class="rounded-full bg-teal-300/20 px-2.5 py-1 text-[11px] font-bold text-teal-100">Saldo de hoje</span>
             </div>
             <p class="mt-4 break-words text-3xl font-extrabold tracking-tight tabular-nums sm:text-4xl">{{ $money($dashboard['balance_cents']) }}</p>
-            <p class="mt-2 text-xs leading-5 text-indigo-100">Saldos positivos das contas ativas, depois de pagamentos e transferências.</p>
+            <p class="mt-2 text-xs leading-5 text-indigo-100">Saldos positivos das contas ativas, após pagamentos, transferências e depósitos de limite garantido.</p>
+            <div class="mt-3 border-t border-white/20 pt-3">
+                <p class="text-xs font-semibold text-indigo-100">Investido em limite garantido</p>
+                <p class="mt-1 text-xl font-bold tabular-nums text-teal-200">{{ $money($dashboard['card_investment_cents']) }}</p>
+            </div>
             <a href="{{ route('contas.index') }}" class="mt-5 inline-flex min-h-9 items-center gap-1.5 border-b border-indigo-100/70 pb-1 text-xs font-semibold text-white hover:border-white">
                 Consultar saldos <span aria-hidden="true">↗</span>
             </a>
