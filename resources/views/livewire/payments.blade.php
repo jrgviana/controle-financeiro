@@ -71,12 +71,28 @@
                 @endif
             </div>
         </div>
+        <div class="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-indigo-100 bg-indigo-50/40 px-4 py-3">
+            <div>
+                <p class="text-sm font-semibold text-slate-900">Negociar pendências</p>
+                <p class="text-xs text-slate-600">Selecione uma ou mais contas mensais/avulsas para criar um acordo parcelado.</p>
+            </div>
+            <button type="button" wire:click="startAgreement" class="rounded-lg bg-indigo-700 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-800">
+                Criar acordo com selecionadas
+            </button>
+        </div>
+        @error('agreementSelection') <p class="mt-2 text-xs font-medium text-red-600">{{ $message }}</p> @enderror
         <div class="mt-3 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
             <div class="divide-y divide-slate-100">
                 @forelse ($agenda['pending'] as $entry)
                     <div wire:key="due-{{ $entry['key'] }}"
                         class="grid min-w-0 gap-2 px-4 py-4 text-sm md:grid-cols-[minmax(0,1.8fr)_minmax(0,0.8fr)_minmax(0,0.8fr)_auto] md:items-center md:gap-4">
-                        <div class="min-w-0">
+                        <div class="flex min-w-0 items-start gap-3">
+                            @if (in_array($entry['kind'], ['bill', 'recurring'], true))
+                                <input type="checkbox" wire:model.live="agreementKeys" value="{{ $entry['key'] }}"
+                                    aria-label="Selecionar {{ $entry['description'] }} para acordo"
+                                    class="mt-1 size-4 shrink-0 accent-indigo-700">
+                            @endif
+                            <div class="min-w-0">
                             <p class="break-words font-semibold text-slate-900">{{ $entry['description'] }}</p>
                             <p class="mt-1 text-xs text-slate-500">{{ $entry['detail'] }}</p>
                             @if (($entry['paid_cents'] ?? 0) > 0)
@@ -84,6 +100,7 @@
                                     Já pago: R$ {{ \App\Support\FinancialBalance::formatted($entry['paid_cents']) }}
                                 </p>
                             @endif
+                            </div>
                         </div>
                         <div class="text-xs">
                             <p class="text-slate-500">Vence {{ $entry['due_on']->format('d/m/Y') }}</p>
@@ -97,6 +114,10 @@
                                 class="rounded-lg bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800">
                                 Pagar
                             </button>
+                            @if (in_array($entry['kind'], ['bill', 'recurring'], true))
+                                <button type="button" wire:click="startAgreement('{{ $entry['key'] }}')"
+                                    class="rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs font-semibold text-indigo-800 hover:bg-indigo-100">Fazer acordo</button>
+                            @endif
                             <button type="button" wire:click="openPostpone('{{ $entry['key'] }}')"
                                 class="rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold hover:bg-slate-100">
                                 Não pagar neste mês
@@ -184,6 +205,161 @@
             </div>
         </div>
     </section>
+
+    <section class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+        <div class="flex flex-wrap items-start justify-between gap-3">
+            <div>
+                <h2 class="text-lg font-semibold">Acordos de pagamento</h2>
+                <p class="mt-1 text-xs text-slate-500">Consulte o valor renegociado, as parcelas e o histórico. Pague cada parcela na relação de compromissos.</p>
+            </div>
+            <strong class="text-sm tabular-nums text-indigo-700">{{ $agreements->count() }} acordo(s)</strong>
+        </div>
+        <div class="mt-3 divide-y divide-slate-100">
+            @forelse ($agreements as $agreement)
+                @php
+                    $agreementPaid = $agreement->installments->sum(fn ($installment) =>
+                        \App\Support\FinancialBalance::cents($installment->amount) - $installment->remainingCents());
+                    $agreementTotal = \App\Support\FinancialBalance::cents($agreement->total);
+                @endphp
+                <div wire:key="agreement-{{ $agreement->id }}" class="flex flex-wrap items-center justify-between gap-3 py-3">
+                    <div>
+                        <p class="text-sm font-semibold">{{ $agreement->description }}</p>
+                        <p class="mt-1 text-xs text-slate-500">{{ $agreement->installments_count }} parcela(s) · {{ $agreement->sources->count() }} conta(s) · Primeiro vencimento {{ $agreement->first_due_on->format('d/m/Y') }}</p>
+                        <p class="mt-1 text-xs font-medium {{ $agreementPaid >= $agreementTotal ? 'text-emerald-700' : 'text-amber-700' }}">
+                            {{ $agreementPaid >= $agreementTotal ? 'Quitado' : 'Em andamento' }}
+                        </p>
+                    </div>
+                    <div class="flex items-center gap-3">
+                        <div class="text-right">
+                            <p class="text-sm font-semibold tabular-nums">R$ {{ \App\Support\FinancialBalance::formatted($agreementTotal) }}</p>
+                            <p class="text-xs text-slate-500">Em aberto: R$ {{ \App\Support\FinancialBalance::formatted(max(0, $agreementTotal - $agreementPaid)) }}</p>
+                        </div>
+                        <button type="button" wire:click="showAgreement({{ $agreement->id }})" class="rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold hover:bg-slate-100">Ver parcelas</button>
+                    </div>
+                </div>
+            @empty
+                <p class="py-4 text-sm text-slate-500">Nenhum acordo registrado.</p>
+            @endforelse
+        </div>
+    </section>
+
+    @if ($agreementOpen)
+        <div class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-3 sm:p-6">
+            <div role="dialog" aria-modal="true" aria-labelledby="agreement-title"
+                class="max-h-[94vh] w-full max-w-xl overflow-y-auto rounded-2xl bg-white p-5 shadow-2xl sm:p-6">
+                <div class="flex items-start justify-between gap-3">
+                    <div>
+                        <h2 id="agreement-title" class="text-lg font-semibold">Criar acordo de pagamento</h2>
+                        <p class="mt-1 text-xs text-slate-500">{{ $agreementKeys ? count($agreementKeys) : 0 }} compromisso(s) selecionado(s)</p>
+                    </div>
+                    <button type="button" wire:click="closeAgreement" class="rounded-lg border border-slate-200 px-3 py-2 text-sm">Fechar</button>
+                </div>
+                <form wire:submit="createAgreement" class="mt-5 space-y-4">
+                    <div>
+                        <label for="agreement-description" class="mb-1 block text-sm font-semibold">Descrição do acordo</label>
+                        <input id="agreement-description" wire:model="agreementDescription" required maxlength="160"
+                            class="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm">
+                    </div>
+                    <div class="rounded-xl bg-indigo-50 p-3">
+                        <p class="text-xs text-slate-600">Saldo original somado (somente valores pendentes)</p>
+                        <p class="mt-1 text-xl font-bold tabular-nums">R$ {{ \App\Support\FinancialBalance::formatted($agreementPrincipalCents) }}</p>
+                        <div class="mt-2 space-y-1 text-xs text-slate-700">
+                            @foreach ($agreementableRows->whereIn('key', $agreementKeys) as $source)
+                                <p>{{ $source['description'] }} · R$ {{ \App\Support\FinancialBalance::formatted($source['amount_cents']) }}</p>
+                            @endforeach
+                        </div>
+                    </div>
+                    <div class="grid gap-3 sm:grid-cols-3">
+                        <div>
+                            <label for="agreement-interest" class="mb-1 block text-xs font-semibold">Juros (R$)</label>
+                            <input id="agreement-interest" wire:model.live.debounce.300ms="agreementInterest" data-money-mask inputmode="numeric"
+                                class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm">
+                            @error('agreementInterest') <p class="text-xs text-red-600">{{ $message }}</p> @enderror
+                        </div>
+                        <div>
+                            <label for="agreement-penalty" class="mb-1 block text-xs font-semibold">Multa / mora (R$)</label>
+                            <input id="agreement-penalty" wire:model.live.debounce.300ms="agreementPenalty" data-money-mask inputmode="numeric"
+                                class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm">
+                            @error('agreementPenalty') <p class="text-xs text-red-600">{{ $message }}</p> @enderror
+                        </div>
+                        <div>
+                            <label for="agreement-other" class="mb-1 block text-xs font-semibold">Outros (R$)</label>
+                            <input id="agreement-other" wire:model.live.debounce.300ms="agreementOther" data-money-mask inputmode="numeric"
+                                class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm">
+                            @error('agreementOther') <p class="text-xs text-red-600">{{ $message }}</p> @enderror
+                        </div>
+                    </div>
+                    @php
+                        $additionalCents = collect([$agreementInterest, $agreementPenalty, $agreementOther])
+                            ->sum(fn ($value) => (int) preg_replace('/\D/u', '', $value));
+                        $agreementTotalPreview = $agreementPrincipalCents + $additionalCents;
+                        $partsPreview = max(1, (int) $agreementInstallments);
+                    @endphp
+                    <div class="rounded-xl border border-indigo-100 p-3">
+                        <p class="text-xs text-slate-600">Total negociado</p>
+                        <p class="mt-1 text-xl font-bold tabular-nums text-indigo-700">R$ {{ \App\Support\FinancialBalance::formatted($agreementTotalPreview) }}</p>
+                        <p class="mt-1 text-xs text-slate-500">Aproximadamente R$ {{ \App\Support\FinancialBalance::formatted(intdiv($agreementTotalPreview, $partsPreview)) }} por parcela; eventuais centavos vão para a última.</p>
+                    </div>
+                    <div class="grid gap-3 sm:grid-cols-2">
+                        <div>
+                            <label for="agreement-installments" class="mb-1 block text-sm font-semibold">Quantidade de parcelas</label>
+                            <input id="agreement-installments" wire:model.live="agreementInstallments" type="number" min="1" max="60"
+                                class="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm">
+                        </div>
+                        <div>
+                            <label for="agreement-first" class="mb-1 block text-sm font-semibold">Primeiro vencimento</label>
+                            <input id="agreement-first" wire:model="agreementFirstDue" type="date"
+                                class="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm">
+                        </div>
+                    </div>
+                    <div>
+                        <label for="agreement-notes" class="mb-1 block text-sm font-semibold">Observações / credor (opcional)</label>
+                        <textarea id="agreement-notes" wire:model="agreementNotes" rows="2" maxlength="500"
+                            class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"></textarea>
+                    </div>
+                    @error('agreementSelection') <p class="text-xs font-medium text-red-600">{{ $message }}</p> @enderror
+                    <p class="text-xs text-slate-500">Confirme apenas após fechar o acordo com o credor. O valor original deixa de ser cobrado separadamente; somente as parcelas serão pagas, sem saída de saldo na criação.</p>
+                    <div class="flex flex-wrap gap-2">
+                        <button type="submit" wire:loading.attr="disabled" wire:target="createAgreement"
+                            class="rounded-xl bg-indigo-700 px-5 py-3 text-sm font-semibold text-white disabled:opacity-50">Confirmar acordo</button>
+                        <button type="button" wire:click="closeAgreement" class="rounded-xl border border-slate-200 px-5 py-3 text-sm">Cancelar</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    @endif
+
+    @if ($selectedAgreement)
+        <div class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-3 sm:p-6">
+            <div role="dialog" aria-modal="true" aria-labelledby="agreement-details-title"
+                class="max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white p-5 shadow-2xl sm:p-6">
+                <div class="flex flex-wrap items-center justify-between gap-3">
+                    <h2 id="agreement-details-title" class="text-lg font-semibold">{{ $selectedAgreement->description }}</h2>
+                    <button type="button" wire:click="closeAgreementDetails" class="rounded-lg border border-slate-200 px-3 py-2 text-sm">Fechar</button>
+                </div>
+                <p class="mt-2 text-xs text-slate-600">Original: R$ {{ \App\Support\FinancialBalance::formatted(\App\Support\FinancialBalance::cents($selectedAgreement->principal)) }} · Encargos: R$ {{ \App\Support\FinancialBalance::formatted(\App\Support\FinancialBalance::cents($selectedAgreement->total) - \App\Support\FinancialBalance::cents($selectedAgreement->principal)) }}</p>
+                <div class="mt-4 space-y-2">
+                    @foreach ($selectedAgreement->sources as $source)
+                        <p class="text-xs text-slate-600">{{ $source->description }} · Original {{ $source->original_due_on->format('d/m/Y') }} · R$ {{ \App\Support\FinancialBalance::formatted(\App\Support\FinancialBalance::cents($source->outstanding_amount)) }}</p>
+                    @endforeach
+                </div>
+                <div class="mt-4 divide-y divide-slate-100">
+                    @foreach ($selectedAgreement->installments as $part)
+                        <div class="flex flex-wrap items-center justify-between gap-3 py-3 text-sm">
+                            <div>
+                                <p class="font-medium">Parcela {{ $part->agreement_installment_number }}/{{ $selectedAgreement->installments_count }} · {{ $part->due_on->format('d/m/Y') }}</p>
+                                <p class="text-xs text-slate-500">{{ $part->remainingCents() === 0 ? 'Paga' : ($part->receivedCents() > 0 ? 'Parcial' : 'Pendente') }}</p>
+                            </div>
+                            <div class="text-right">
+                                <p class="font-semibold tabular-nums">R$ {{ \App\Support\FinancialBalance::formatted(\App\Support\FinancialBalance::cents($part->amount)) }}</p>
+                                <p class="text-xs text-slate-500">Restante: R$ {{ \App\Support\FinancialBalance::formatted($part->remainingCents()) }}</p>
+                            </div>
+                        </div>
+                    @endforeach
+                </div>
+            </div>
+        </div>
+    @endif
 
     @if ($paymentOpen && $selectedRow)
         <div class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-3 sm:p-6">
