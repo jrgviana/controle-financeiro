@@ -130,6 +130,7 @@ class DashboardOverview
         $unconfirmedForecasts = RecurringBill::query()
             ->where('user_id', $userId)->where('active', true)
             ->whereDate('starts_on', '<=', $through)
+            ->where(fn ($query) => $query->where('repeat_monthly', true)->orWhereDate('starts_on', '>=', $from))
             ->whereNotIn('id', $confirmedRecurringIds)
             ->get(['id', 'description', 'planned_amount'])
             ->sortBy('description')->values();
