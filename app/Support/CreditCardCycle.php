@@ -49,6 +49,17 @@ class CreditCardCycle
         );
     }
 
+    public function nextAgreementDue(CreditCard $card, string $originalInvoiceDue): CarbonImmutable
+    {
+        $next = $this->nextDue($card, $originalInvoiceDue);
+        $today = CarbonImmutable::today();
+        while ($next->lessThan($today)) {
+            $next = $this->nextDue($card, $next->toDateString());
+        }
+
+        return $next;
+    }
+
     public function nextBestPurchaseDate(CreditCard $card): CarbonImmutable
     {
         $today = CarbonImmutable::today();
