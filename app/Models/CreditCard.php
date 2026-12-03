@@ -30,6 +30,24 @@ class CreditCard extends Model
         return $this->hasMany(CreditCardPurchase::class);
     }
 
+    public function limitDeposits(): HasMany
+    {
+        return $this->hasMany(CardLimitDeposit::class);
+    }
+
+    public function guaranteedCents(): int
+    {
+        return (int) \App\Support\FinancialBalance::cents($this->limitDeposits()->sum('amount'));
+    }
+
+    public function effectiveLimitCents(): ?int
+    {
+        $base = $this->credit_limit === null ? null : \App\Support\FinancialBalance::cents($this->credit_limit);
+        $guaranteed = $this->guaranteedCents();
+
+        return $base === null && $guaranteed === 0 ? null : ($base ?? 0) + $guaranteed;
+    }
+
     public function invoices(): HasMany
     {
         return $this->hasMany(CreditCardInvoice::class);
