@@ -3,6 +3,7 @@
 namespace App\Livewire;
 
 use App\Models\CreditCardInvoice;
+use App\Support\CreditCardCycle;
 use App\Models\PaymentAgreement;
 use App\Models\FinancialAccount;
 use App\Models\PaymentPostponement;
@@ -62,7 +63,7 @@ class Payments extends Component
     public function startAgreement(?string $key = null): void
     {
         $rows = $this->agenda()['pending']->filter(
-            fn ($row) => in_array($row['kind'], ['bill', 'recurring'], true)
+            fn ($row) => in_array($row['kind'], ['bill', 'recurring', 'card'], true)
         );
 
         $this->resetValidation();
@@ -79,12 +80,25 @@ class Payments extends Component
         }
 
         $selected = $rows->whereIn('key', $this->agreementKeys);
+        if ($selected->contains(fn ($row) => $row['kind'] === 'card') && $selected->count() !== 1) {
+            $this->addError('agreementSelection', 'Negocie uma fatura de cartão por vez, separada das outras contas.');
+            return;
+        }
         $this->agreementDescription = $selected->count() === 1
             ? 'Acordo · '.$selected->first()['description']
             : 'Acordo de contas ('.$selected->count().' compromissos)';
         $this->agreementInstallments = 1;
         $this->agreementInstallmentAmount = 'R$ '.FinancialBalance::formatted($selected->sum('amount_cents'));
-        $this->agreementFirstDue = now()->toDateString();
+        $cardRow = $selected->first(fn ($row) => $row['kind'] === 'card');
+        if ($cardRow !== null) {
+            $invoice = CreditCardInvoice::query()->where('user_id', Auth::id())
+                ->with('card')->findOrFail($cardRow['id']);
+            $this->agreementFirstDue = app(CreditCardCycle::class)->nextDue(
+                $invoice->card, $invoice->due_on->toDateString()
+            )->toDateString();
+        } else {
+            $this->agreementFirstDue = now()->toDateString();
+        }
         $this->agreementNotes = '';
         $this->agreementOpen = true;
         $this->closePayment();
@@ -384,21 +398,23 @@ class Payments extends Component
 
         $agreements = PaymentAgreement::query()
             ->where('user_id', Auth::id())
-            ->with(['sources', 'installments.partialPayments.expense'])
+            ->with(['sources', 'creditCard', 'cardCharges.invoice', 'installments.partialPayments.expense'])
             ->orderByDesc('id')->get();
         $selectedAgreement = $this->selectedAgreementId
             ? $agreements->firstWhere('id', $this->selectedAgreementId) : null;
         $agreementableRows = $agenda['pending']->filter(fn ($row) =>
-            in_array($row['kind'], ['bill', 'recurring'], true)
+            in_array($row['kind'], ['bill', 'recurring', 'card'], true)
         );
         $selectedAgreementRows = $agreementableRows->whereIn('key', $this->agreementKeys);
         $agreementPrincipalCents = $selectedAgreementRows->sum('amount_cents');
+        $isCardAgreement = $selectedAgreementRows->contains(fn ($row) => $row['kind'] === 'card');
 
         return view('livewire.payments', [
             'agreements' => $agreements,
             'selectedAgreement' => $selectedAgreement,
             'agreementableRows' => $agreementableRows,
             'agreementPrincipalCents' => $agreementPrincipalCents,
+            'isCardAgreement' => $isCardAgreement,
             'agenda' => $agenda,
             'selectedRow' => $selectedRow,
             'postponeRow' => $postponeRow,
