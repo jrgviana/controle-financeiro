@@ -12,7 +12,7 @@ class RecurringBill extends Model
 
     protected $fillable = [
         'user_id', 'description', 'category', 'due_day', 'planned_amount',
-        'starts_on', 'notes', 'active',
+        'starts_on', 'notes', 'active', 'repeat_monthly',
     ];
 
     protected function casts(): array
@@ -22,6 +22,7 @@ class RecurringBill extends Model
             'due_day' => 'integer',
             'planned_amount' => 'decimal:2',
             'active' => 'boolean',
+            'repeat_monthly' => 'boolean',
         ];
     }
 
