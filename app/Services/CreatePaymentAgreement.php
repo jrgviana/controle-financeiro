@@ -158,7 +158,7 @@ class CreatePaymentAgreement
             }
 
             $cycle = app(CreditCardCycle::class);
-            $next = $cycle->nextDue($card, $invoice->due_on->toDateString());
+            $next = $cycle->nextAgreementDue($card, $invoice->due_on->toDateString());
             if ($firstDue !== $next->toDateString()) {
                 throw ValidationException::withMessages([
                     'agreementFirstDue' => 'O primeiro vencimento do acordo deve ser a próxima fatura do cartão: '.$next->format('d/m/Y').'.',
