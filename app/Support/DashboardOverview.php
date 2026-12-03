@@ -91,8 +91,7 @@ class DashboardOverview
             ->orderByDesc('active')->orderBy('name')->get()
             ->map(function (CreditCard $card) use ($cardLedger): array {
                 $debt = $cardLedger->totalDebt($card);
-                $limit = $card->credit_limit === null
-                    ? null : FinancialBalance::cents($card->credit_limit);
+                $limit = $card->effectiveLimitCents();
                 $remaining = $limit === null ? null : max(0, $limit - $debt);
 
                 return [
@@ -100,6 +99,7 @@ class DashboardOverview
                     'active' => $card->active,
                     'debt_cents' => $debt,
                     'limit_cents' => $limit,
+                    'guaranteed_cents' => $card->guaranteedCents(),
                     'remaining_cents' => $remaining,
                     'usage_pct' => $limit === null ? null
                         : ($limit > 0 ? min(100, (int) round($debt * 100 / $limit)) : ($debt > 0 ? 100 : 0)),
@@ -172,6 +172,7 @@ class DashboardOverview
             'cards' => $cards,
             'card_count' => $cards->where('active', true)->count(),
             'card_debt_cents' => $cards->sum('debt_cents'),
+            'card_investment_cents' => $cards->sum('guaranteed_cents'),
             'card_purchases_cents' => $purchasesMonth->sum(
                 fn ($purchase) => FinancialBalance::cents($purchase->amount)
             ),
