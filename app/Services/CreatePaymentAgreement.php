@@ -3,6 +3,11 @@
 namespace App\Services;
 
 use App\Models\PaymentAgreement;
+use App\Models\CreditCard;
+use App\Models\CreditCardInvoice;
+use App\Models\CreditCardInvoiceCharge;
+use App\Models\CreditCardAgreementOffset;
+use App\Support\CreditCardCycle;
 use App\Models\PaymentAgreementSource;
 use App\Models\RecurringBill;
 use App\Models\ScheduledBill;
@@ -27,6 +32,17 @@ class CreatePaymentAgreement
             || !preg_match('/^\d{4}-\d{2}-\d{2}$/D', $firstDue)
             || !preg_match('/^\d{4}-\d{2}$/D', $month)) {
             throw ValidationException::withMessages(['agreementSelection' => 'Confira as contas, o valor das parcelas e as datas do acordo.']);
+        }
+
+        if (collect($keys)->contains(fn ($key) => str_starts_with($key, 'card:'))) {
+            if (count($keys) !== 1 || !str_starts_with($keys[0], 'card:')) {
+                throw ValidationException::withMessages([
+                    'agreementSelection' => 'Acordos de cartão devem conter uma única fatura. Negocie outras contas separadamente.',
+                ]);
+            }
+
+            return $this->executeCard($userId, $keys[0], $month, $description,
+                $installments, $installmentAmount, $firstDue, $notes);
         }
 
         return DB::transaction(function () use ($userId, $keys, $month, $description, $installments, $installmentAmount, $firstDue, $notes): PaymentAgreement {
@@ -104,4 +120,87 @@ class CreatePaymentAgreement
             return $agreement;
         }, 3);
     }
+    /**
+     * Renegocia somente a parcela ainda pendente de uma fatura.
+     * Mantém o histórico das compras e dos pagamentos realizados.
+     * O offset retira o valor renegociado da cobrança original; novas
+     * parcelas entram como encargos identificados nas faturas seguintes.
+     */
+    private function executeCard(
+        int $userId, string $key, string $month, string $description,
+        int $installments, int $installmentAmount, string $firstDue, ?string $notes
+    ): PaymentAgreement {
+        $invoiceId = (int) substr($key, 5);
+        if ($invoiceId <= 0) {
+            throw ValidationException::withMessages(['agreementSelection' => 'Fatura inválida.']);
+        }
+
+        return DB::transaction(function () use ($userId, $key, $month, $description, $installments, $installmentAmount, $firstDue, $notes, $invoiceId): PaymentAgreement {
+            $invoiceRef = CreditCardInvoice::query()->where('user_id', $userId)->findOrFail($invoiceId);
+            $card = CreditCard::query()->where('user_id', $userId)->lockForUpdate()->findOrFail($invoiceRef->credit_card_id);
+            $invoice = CreditCardInvoice::query()->where('user_id', $userId)
+                ->where('credit_card_id', $card->id)->lockForUpdate()->findOrFail($invoiceId);
+
+            if (CreditCardAgreementOffset::query()->where('credit_card_invoice_id', $invoice->id)->exists()
+                || PaymentAgreementSource::query()->where('user_id', $userId)->where('payable_key', $key)->exists()) {
+                throw ValidationException::withMessages(['agreementSelection' => 'Esta fatura já foi renegociada.']);
+            }
+
+            $row = app(PaymentAgenda::class)->forMonth($userId, $month)['pending']->firstWhere('key', $key);
+            if ($row === null || $row['kind'] !== 'card') {
+                throw ValidationException::withMessages(['agreementSelection' => 'A fatura não está mais pendente para negociação.']);
+            }
+
+            $principal = (int) $row['amount_cents'];
+            $total = $installments * $installmentAmount;
+            if ($principal <= 0 || $total > 99999999999 || $total < $principal) {
+                throw ValidationException::withMessages(['agreementInstallmentAmount' => 'O total negociado deve cobrir o saldo original da fatura.']);
+            }
+
+            $cycle = app(CreditCardCycle::class);
+            $next = $cycle->nextDue($card, $invoice->due_on->toDateString());
+            if ($firstDue !== $next->toDateString()) {
+                throw ValidationException::withMessages([
+                    'agreementFirstDue' => 'O primeiro vencimento do acordo deve ser a próxima fatura do cartão: '.$next->format('d/m/Y').'.',
+                ]);
+            }
+
+            $money = static fn (int $cents): string => number_format($cents / 100, 2, '.', '');
+            $agreement = PaymentAgreement::create([
+                'user_id' => $userId, 'credit_card_id' => $card->id,
+                'description' => trim($description), 'agreed_on' => now()->toDateString(),
+                'principal' => $money($principal), 'interest' => $money($total - $principal),
+                'penalty' => $money(0), 'other_charges' => $money(0),
+                'total' => $money($total), 'installments_count' => $installments,
+                'first_due_on' => $firstDue, 'notes' => trim($notes ?? '') ?: null,
+            ]);
+
+            PaymentAgreementSource::create([
+                'user_id' => $userId, 'payment_agreement_id' => $agreement->id,
+                'payable_key' => $key, 'description' => $card->name.' · Fatura',
+                'original_due_on' => $invoice->due_on->toDateString(),
+                'outstanding_amount' => $money($principal),
+            ]);
+
+            CreditCardAgreementOffset::create([
+                'user_id' => $userId, 'credit_card_invoice_id' => $invoice->id,
+                'payment_agreement_id' => $agreement->id, 'amount' => $money($principal),
+            ]);
+
+            for ($i = 0; $i < $installments; $i++) {
+                $due = $cycle->dueForInstallment($card, $next, $i);
+                $destination = CreditCardInvoice::forDue($card, $due->toDateString());
+                CreditCardInvoiceCharge::create([
+                    'user_id' => $userId, 'credit_card_invoice_id' => $destination->id,
+                    'payment_agreement_id' => $agreement->id,
+                    'agreement_installment_number' => $i + 1,
+                    'description' => 'Acordo · '.$card->name.' · '.($i + 1).'/'.$installments,
+                    'amount' => $money($installmentAmount),
+                ]);
+            }
+
+            return $agreement;
+        }, 3);
+    }
+
 }
