@@ -4,6 +4,7 @@ namespace App\Support;
 
 use App\Models\AccountTransfer;
 use App\Models\CreditCard;
+use App\Models\CardLimitDeposit;
 use App\Models\CreditCardInvoicePayment;
 use App\Models\DailyExpense;
 use App\Models\FinancialAccount;
@@ -281,7 +282,17 @@ class PaymentAgenda
                 'type' => 'Transferência',
             ]);
 
-        return $incomes->concat($expenses)->concat($cards)->concat($transfers)
+        $deposits = CardLimitDeposit::query()->where('user_id', $userId)
+            ->whereBetween('deposited_on', [$from, $to])->with(['card', 'financialAccount'])->get()
+            ->map(fn ($item) => [
+                'date' => $item->deposited_on->toDateString(),
+                'description' => 'Limite garantido · '.($item->card?->name ?? 'Cartão'),
+                'account' => $item->financialAccount?->name ?? 'Conta',
+                'amount_cents' => FinancialBalance::cents($item->amount),
+                'type' => 'Investimento',
+            ]);
+
+        return $incomes->concat($expenses)->concat($cards)->concat($transfers)->concat($deposits)
             ->sortByDesc('date')->values();
     }
 }
