@@ -394,6 +394,9 @@
                                     <div class="flex justify-between gap-2"><span class="text-slate-500">Parcelas deste mês</span><strong>R$ {{ \App\Support\FinancialBalance::formatted($selectedInvoice['installments_cents']) }}</strong></div>
                                     <div class="flex justify-between gap-2"><span class="text-slate-500">Saldo anterior</span><strong>R$ {{ \App\Support\FinancialBalance::formatted($selectedInvoice['carry_cents']) }}</strong></div>
                                     <div class="flex justify-between gap-2"><span class="text-slate-500">Juros informados</span><strong>R$ {{ \App\Support\FinancialBalance::formatted($selectedInvoice['interest_cents']) }}</strong></div>
+                                    @if (($selectedInvoice['agreement_offset_cents'] ?? 0) > 0)
+                                        <div class="flex justify-between gap-2 text-indigo-700"><span>Saldo transferido para acordo</span><strong>−R$ {{ \App\Support\FinancialBalance::formatted($selectedInvoice['agreement_offset_cents']) }}</strong></div>
+                                    @endif
                                     <div class="flex justify-between gap-2"><span class="text-slate-500">Pagamentos feitos</span><strong>R$ {{ \App\Support\FinancialBalance::formatted($selectedInvoice['paid_cents']) }}</strong></div>
                                 </div>
                                 <div class="mt-5 flex flex-wrap items-center justify-between gap-3">
@@ -445,7 +448,7 @@
                                         <div wire:key="invoice-charge-{{ $charge->id }}" class="flex justify-between gap-3 px-4 py-3 text-sm">
                                             <div>
                                                 <p class="font-semibold text-amber-800">{{ $charge->description }}</p>
-                                                <p class="mt-1 text-xs text-slate-500">Juros/encargos registrados manualmente</p>
+                                                <p class="mt-1 text-xs text-slate-500">{{ $charge->payment_agreement_id ? 'Parcela do acordo incorporada à fatura' : 'Juros/encargos registrados manualmente' }}</p>
                                             </div>
                                             <strong class="tabular-nums">R$ {{ number_format((float) $charge->amount, 2, ',', '.') }}</strong>
                                         </div>
