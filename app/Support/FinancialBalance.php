@@ -36,7 +36,8 @@ class FinancialBalance
             + self::cents($account->transfers_received ?? 0)
             - self::cents($account->expenses_paid ?? 0)
             - self::cents($account->transfers_sent ?? 0)
-            - self::cents($account->card_payments ?? 0);
+            - self::cents($account->card_payments ?? 0)
+            - self::cents($account->card_limit_deposits_total ?? 0);
     }
 
     /**
@@ -50,6 +51,7 @@ class FinancialBalance
             + self::cents($account->incomingTransfers()->sum('amount'))
             - self::cents($account->dailyExpenses()->sum('amount'))
             - self::cents($account->outgoingTransfers()->sum('amount'))
-            - self::cents($account->creditCardPayments()->sum('amount'));
+            - self::cents($account->creditCardPayments()->sum('amount'))
+            - self::cents($account->cardLimitDeposits()->sum('amount'));
     }
 }
