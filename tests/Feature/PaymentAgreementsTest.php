@@ -64,6 +64,7 @@ class PaymentAgreementsTest extends TestCase
         $first = $agreement->installments->first();
         $this->assertNotNull($december->firstWhere('key', 'bill:'.$first->id));
 
+        $this->travelTo(CarbonImmutable::parse('2026-12-10 10:00'));
         Livewire::actingAs($user)->test(Payments::class)
             ->call('openPayment', 'bill:'.$first->id)
             ->set('paymentAccountId', (string) $bank->id)
