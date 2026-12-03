@@ -16,6 +16,10 @@
         </div>
     @endif
 
+    @error('openingConversion')
+        <p role="alert" class="mt-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{{ $message }}</p>
+    @enderror
+
     <section class="mt-8 grid gap-4 sm:grid-cols-2">
         <div class="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
             <p class="text-sm font-medium text-slate-500">Saldo disponível calculado</p>
@@ -152,6 +156,13 @@
                                 <button type="button" wire:click="openTransfer({{ $account->id }})"
                                     class="rounded-lg bg-slate-900 px-3 py-2 text-xs font-semibold text-white transition hover:bg-slate-800">
                                     {{ $account->type === 'carteira' ? 'Transferir' : 'Transferir / Sacar' }}
+                                </button>
+                            @endif
+                            @if ($account->active && \App\Support\FinancialBalance::cents($account->initial_balance) > 0)
+                                <button type="button" wire:click="reclassifyOpeningBalance({{ $account->id }})"
+                                    wire:confirm="Reclassificar R$ {{ \App\Support\FinancialBalance::formatted(\App\Support\FinancialBalance::cents($account->initial_balance)) }} de saldo inicial de {{ $account->name }} como recebimento de {{ now()->format('m/Y') }}? O saldo disponível não muda. Nenhuma movimentação anterior será alterada."
+                                    class="rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs font-semibold text-indigo-700 hover:bg-indigo-100">
+                                    Converter saldo inicial em recebimento
                                 </button>
                             @endif
                             <button type="button" wire:click="edit({{ $account->id }})"
