@@ -92,6 +92,21 @@ class PaymentAgreementsTest extends TestCase
             2, 4500, '2026-12-08');
     }
 
+    public function test_agreement_rejects_total_less_than_original_debt(): void
+    {
+        $user = User::factory()->create();
+        $bill = ScheduledBill::create([
+            'user_id' => $user->id, 'description' => 'Condomínio',
+            'category' => 'moradia', 'due_on' => '2026-12-01', 'amount' => '705.51',
+        ]);
+
+        $this->expectException(ValidationException::class);
+        app(CreatePaymentAgreement::class)->execute(
+            $user->id, ['bill:'.$bill->id], '2026-12', 'Acordo',
+            3, 20000, '2026-12-10'
+        );
+    }
+
     public function test_other_user_cannot_negotiate_or_view_foreign_accounts(): void
     {
         $owner = User::factory()->create();
