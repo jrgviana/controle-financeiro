@@ -28,6 +28,7 @@ class FixedBills extends Component
     public string $category = 'moradia';
     public string $dueDay = '10';
     public string $plannedAmount = 'R$ 0,00';
+    public bool $repeatMonthly = false;
     public string $startsMonth = '';
     public string $notes = '';
 
@@ -41,6 +42,7 @@ class FixedBills extends Component
     public string $oneOffDescription = '';
     public string $oneOffCategory = 'moradia';
     public string $oneOffAmount = 'R$ 0,00';
+    public bool $oneOffRepeatMonthly = false;
     public string $oneOffDueOn = '';
     public string $oneOffNotes = '';
 
@@ -120,6 +122,7 @@ class FixedBills extends Component
         $this->category = $fixed?->category ?? 'moradia';
         $this->dueDay = (string) ($fixed?->due_day ?? 10);
         $this->plannedAmount = $fixed ? $this->asMoney($fixed->planned_amount) : 'R$ 0,00';
+        $this->repeatMonthly = (bool) ($fixed?->repeat_monthly ?? false);
         $this->startsMonth = $fixed?->starts_on?->format('Y-m') ?? $this->month()->format('Y-m');
         $this->notes = $fixed?->notes ?? '';
         $this->fixedFormOpen = true;
@@ -139,6 +142,7 @@ class FixedBills extends Component
             'category' => ['required', Rule::in(array_keys(DailyExpenses::CATEGORIES))],
             'dueDay' => ['required', 'integer', 'between:1,31'],
             'plannedAmount' => ['required', 'string'],
+            'repeatMonthly' => ['boolean'],
             'startsMonth' => ['required', 'date_format:Y-m'],
             'notes' => ['nullable', 'string', 'max:500'],
         ]);
@@ -149,6 +153,7 @@ class FixedBills extends Component
             'category' => $data['category'],
             'due_day' => (int) $data['dueDay'],
             'planned_amount' => $this->amount($cents),
+            'repeat_monthly' => (bool) $data['repeatMonthly'],
             'starts_on' => $data['startsMonth'].'-01',
             'notes' => trim($data['notes'] ?? '') ?: null,
         ];
@@ -158,7 +163,9 @@ class FixedBills extends Component
             session()->flash('success', 'Conta fixa atualizada. Meses já lançados mantêm seus valores e vencimentos.');
         } else {
             RecurringBill::create(['user_id' => Auth::id(), ...$values, 'active' => true]);
-            session()->flash('success', 'Conta fixa cadastrada. Os próximos vencimentos serão exibidos mês a mês, sem descontar o saldo.');
+            session()->flash('success', $this->repeatMonthly
+                ? 'Conta cadastrada e configurada para repetir mensalmente, sem descontar o saldo.'
+                : 'Conta cadastrada somente para o mês inicial, sem repetição automática.');
         }
 
         $this->closeFixedForm();
@@ -296,6 +303,7 @@ class FixedBills extends Component
         $this->oneOffDescription = $bill?->description ?? '';
         $this->oneOffCategory = $bill?->category ?? 'moradia';
         $this->oneOffAmount = $bill ? $this->asMoney($bill->amount) : 'R$ 0,00';
+        $this->oneOffRepeatMonthly = false;
         $this->oneOffDueOn = $bill?->due_on?->toDateString() ?? $this->month()->toDateString();
         $this->oneOffNotes = $bill?->notes ?? '';
         $this->oneOffFormOpen = true;
@@ -315,6 +323,7 @@ class FixedBills extends Component
             'oneOffCategory' => ['required', Rule::in(array_keys(DailyExpenses::CATEGORIES))],
             'oneOffDueOn' => ['required', 'date_format:Y-m-d'],
             'oneOffAmount' => ['required', 'string'],
+            'oneOffRepeatMonthly' => ['boolean'],
             'oneOffNotes' => ['nullable', 'string', 'max:500'],
         ]);
 
@@ -337,14 +346,57 @@ class FixedBills extends Component
                     'oneOffAmount' => 'O valor não pode ser menor que o já pago nesta conta.',
                 ]);
             }
-            $bill->update($values);
+            if ($this->oneOffRepeatMonthly) {
+                DB::transaction(function () use ($bill, $values): void {
+                    $period = substr($values['due_on'], 0, 7).'-01';
+                    $plan = RecurringBill::create([
+                        'user_id' => Auth::id(),
+                        'description' => $values['description'],
+                        'category' => $values['category'],
+                        'due_day' => (int) substr($values['due_on'], 8, 2),
+                        'planned_amount' => $values['amount'],
+                        'starts_on' => $period,
+                        'notes' => $values['notes'],
+                        'repeat_monthly' => true,
+                        'active' => true,
+                    ]);
+                    $bill->update([...$values, 'recurring_bill_id' => $plan->id, 'period_month' => $period]);
+                }, 3);
+            } else {
+                $bill->update($values);
+            }
         } else {
-            ScheduledBill::create(['user_id' => Auth::id(), ...$values]);
+            if ($this->oneOffRepeatMonthly) {
+                DB::transaction(function () use ($values): void {
+                    $period = substr($values['due_on'], 0, 7).'-01';
+                    $plan = RecurringBill::create([
+                        'user_id' => Auth::id(),
+                        'description' => $values['description'],
+                        'category' => $values['category'],
+                        'due_day' => (int) substr($values['due_on'], 8, 2),
+                        'planned_amount' => $values['amount'],
+                        'starts_on' => $period,
+                        'notes' => $values['notes'],
+                        'repeat_monthly' => true,
+                        'active' => true,
+                    ]);
+                    ScheduledBill::create([
+                        'user_id' => Auth::id(),
+                        'recurring_bill_id' => $plan->id,
+                        'period_month' => $period,
+                        ...$values,
+                    ]);
+                }, 3);
+            } else {
+                ScheduledBill::create(['user_id' => Auth::id(), ...$values]);
+            }
         }
 
         $this->selectedMonth = substr($data['oneOffDueOn'], 0, 7);
         $this->closeOneOff();
-        session()->flash('success', 'Conta avulsa registrada sem afetar o saldo.');
+        session()->flash('success', $this->oneOffRepeatMonthly
+            ? 'Conta registrada com repetição mensal ativada. Nenhum pagamento foi realizado.'
+            : 'Conta avulsa registrada somente neste vencimento, sem afetar o saldo.');
     }
 
     public function removeOneOff(int $id): void
@@ -512,7 +564,11 @@ class FixedBills extends Component
             ->get()->keyBy('recurring_bill_id');
 
         $fixedRows = $fixedPlans->filter(
-            fn ($fixed) => $fixed->active || $occurrences->has($fixed->id)
+            fn ($fixed) => $occurrences->has($fixed->id) || (
+                $fixed->active && (
+                    $fixed->repeat_monthly || $fixed->starts_on->format('Y-m') === $month->format('Y-m')
+                )
+            )
         )->map(function ($fixed) use ($occurrences, $month): array {
             $bill = $occurrences->get($fixed->id);
             $amount = FinancialBalance::cents($bill?->amount ?? $fixed->planned_amount);
