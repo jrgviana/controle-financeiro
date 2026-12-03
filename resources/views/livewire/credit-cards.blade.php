@@ -74,6 +74,10 @@
                                 <button type="button" wire:click="openDepositForm({{ $entry->id }})"
                                     class="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-800 hover:bg-emerald-100">+ Depositar limite</button>
                             @endif
+                            @if ($item['guaranteed_cents'] > 0)
+                                <button type="button" wire:click="openWithdrawForm({{ $entry->id }})"
+                                    class="rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-xs font-semibold text-blue-800 hover:bg-blue-100">Resgatar limite</button>
+                            @endif
                             <button type="button" wire:click="editCard({{ $entry->id }})"
                                 class="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold hover:bg-slate-100">Editar</button>
                             <button type="button" wire:click="toggleCard({{ $entry->id }})"
@@ -139,7 +143,7 @@
                     <input id="deposit-notes" wire:model="depositNotes" maxlength="450" type="text"
                         class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm" />
                 </div>
-                <p class="text-xs text-slate-500 sm:col-span-2">O valor sai do saldo disponível e fica vinculado ao cartão, aumentando o limite total. Não haverá cálculo automático de rendimentos nem resgate nesta etapa.</p>
+                <p class="text-xs text-slate-500 sm:col-span-2">O valor sai do saldo disponível e fica vinculado ao cartão, aumentando o limite total. Não haverá cálculo automático de rendimentos. O resgate poderá ser feito na opção Resgatar limite.</p>
                 <div class="flex flex-wrap gap-2 sm:col-span-2">
                     <button type="submit" wire:loading.attr="disabled" wire:target="saveDeposit"
                         class="finance-action-primary inline-flex min-h-10 items-center justify-center rounded-xl px-5 py-2.5 text-sm font-bold disabled:opacity-50"
@@ -152,6 +156,81 @@
                 </div>
             </form>
         @endif
+
+        @if ($withdrawFormOpen)
+            @php
+                $withdrawCard = $cards->firstWhere('id', (int) $withdrawCardId);
+                $availableRescue = $summaries->first(fn ($row) => $row['card']->id === (int) $withdrawCardId)['withdrawable_cents'] ?? 0;
+            @endphp
+            <form wire:submit="saveWithdrawal" class="mt-4 grid gap-3 rounded-xl border border-blue-200 bg-blue-50/40 p-4 sm:grid-cols-2">
+                <div class="sm:col-span-2">
+                    <h3 class="text-sm font-bold text-slate-900">Resgatar limite investido — {{ $withdrawCard?->name }}</h3>
+                    <p class="mt-1 text-xs text-slate-600">Investido: R$ {{ \App\Support\FinancialBalance::formatted($withdrawCard?->guaranteedCents() ?? 0) }} · Resgatável agora: R$ {{ \App\Support\FinancialBalance::formatted($availableRescue) }}</p>
+                    @if ($availableRescue === 0)
+                        <p class="mt-2 text-xs font-semibold text-amber-700">O limite está comprometido com compras ou parcelas em aberto. Quite parte da dívida antes de resgatar.</p>
+                    @endif
+                </div>
+                <div>
+                    <label for="withdraw-account" class="mb-1 block text-sm font-medium">Receber na conta</label>
+                    <select id="withdraw-account" wire:model="withdrawAccountId" class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm">
+                        <option value="">Selecione uma conta</option>
+                        @foreach ($accounts as $account)
+                            <option value="{{ $account->id }}">{{ $account->name }}</option>
+                        @endforeach
+                    </select>
+                    @error('withdrawAccountId') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
+                </div>
+                <div>
+                    <label for="withdraw-value" class="mb-1 block text-sm font-medium">Valor a resgatar</label>
+                    <input id="withdraw-value" wire:key="withdraw-value-{{ $withdrawFormVersion }}" wire:model="withdrawAmount"
+                        data-money-mask inputmode="numeric" type="text" autocomplete="off"
+                        class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm" />
+                    @error('withdrawAmount') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
+                </div>
+                <div>
+                    <label for="withdraw-date" class="mb-1 block text-sm font-medium">Data do resgate</label>
+                    <input id="withdraw-date" wire:model="withdrawOn" type="date" max="{{ now()->toDateString() }}"
+                        class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm" />
+                    @error('withdrawOn') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
+                </div>
+                <div>
+                    <label for="withdraw-notes" class="mb-1 block text-sm font-medium">Observações (opcional)</label>
+                    <input id="withdraw-notes" wire:model="withdrawNotes" maxlength="450" type="text"
+                        class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm" />
+                </div>
+                <div class="flex flex-wrap gap-2 sm:col-span-2">
+                    <button type="submit" wire:loading.attr="disabled" wire:target="saveWithdrawal"
+                        @disabled($availableRescue === 0)
+                        class="inline-flex min-h-10 items-center justify-center rounded-xl px-5 py-2.5 text-sm font-bold disabled:opacity-50"
+                        style="background-color:#1d4ed8;color:#ffffff;border:1px solid #1d4ed8;">
+                        <span wire:loading.remove wire:target="saveWithdrawal">Confirmar resgate</span>
+                        <span wire:loading wire:target="saveWithdrawal">Registrando...</span>
+                    </button>
+                    <button type="button" wire:click="closeWithdrawForm" class="rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm">Cancelar</button>
+                </div>
+            </form>
+        @endif
+        @if ($withdrawHistory->isNotEmpty())
+            <div class="mt-5 overflow-x-auto">
+                <h3 class="mb-2 text-sm font-semibold">Resgates realizados</h3>
+                <table class="w-full text-left text-xs sm:text-sm">
+                    <thead class="border-b text-slate-500">
+                        <tr><th class="py-2">Data</th><th>Cartão</th><th>Conta de destino</th><th class="text-right">Resgatado</th></tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100">
+                        @foreach ($withdrawHistory as $withdrawal)
+                            <tr wire:key="limit-withdrawal-{{ $withdrawal->id }}">
+                                <td class="py-2">{{ $withdrawal->withdrawn_on->format('d/m/Y') }}</td>
+                                <td>{{ $withdrawal->card?->name }}</td>
+                                <td>{{ $withdrawal->financialAccount?->name }}</td>
+                                <td class="text-right font-semibold tabular-nums">R$ {{ \App\Support\FinancialBalance::formatted(\App\Support\FinancialBalance::cents($withdrawal->amount)) }}</td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            </div>
+        @endif
+
         @if ($depositHistory->isNotEmpty())
             <div class="mt-4 overflow-x-auto">
                 <table class="w-full text-left text-xs sm:text-sm">
