@@ -393,7 +393,7 @@
                                 <div class="mt-4 grid gap-2 rounded-xl bg-slate-50 p-4 text-xs sm:grid-cols-2">
                                     <div class="flex justify-between gap-2"><span class="text-slate-500">Parcelas deste mês</span><strong>R$ {{ \App\Support\FinancialBalance::formatted($selectedInvoice['installments_cents']) }}</strong></div>
                                     <div class="flex justify-between gap-2"><span class="text-slate-500">Saldo anterior</span><strong>R$ {{ \App\Support\FinancialBalance::formatted($selectedInvoice['carry_cents']) }}</strong></div>
-                                    <div class="flex justify-between gap-2"><span class="text-slate-500">Juros informados</span><strong>R$ {{ \App\Support\FinancialBalance::formatted($selectedInvoice['interest_cents']) }}</strong></div>
+                                    <div class="flex justify-between gap-2"><span class="text-slate-500">Encargos e parcelas de acordos</span><strong>R$ {{ \App\Support\FinancialBalance::formatted($selectedInvoice['interest_cents']) }}</strong></div>
                                     @if (($selectedInvoice['agreement_offset_cents'] ?? 0) > 0)
                                         <div class="flex justify-between gap-2 text-indigo-700"><span>Saldo transferido para acordo</span><strong>−R$ {{ \App\Support\FinancialBalance::formatted($selectedInvoice['agreement_offset_cents']) }}</strong></div>
                                     @endif
