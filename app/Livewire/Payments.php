@@ -27,9 +27,7 @@ class Payments extends Component
     public bool $agreementOpen = false;
     public array $agreementKeys = [];
     public string $agreementDescription = '';
-    public string $agreementInterest = 'R$ 0,00';
-    public string $agreementPenalty = 'R$ 0,00';
-    public string $agreementOther = 'R$ 0,00';
+    public string $agreementInstallmentAmount = 'R$ 0,00';
     public int $agreementInstallments = 1;
     public string $agreementFirstDue = '';
     public string $agreementNotes = '';
@@ -84,10 +82,8 @@ class Payments extends Component
         $this->agreementDescription = $selected->count() === 1
             ? 'Acordo · '.$selected->first()['description']
             : 'Acordo de contas ('.$selected->count().' compromissos)';
-        $this->agreementInterest = 'R$ 0,00';
-        $this->agreementPenalty = 'R$ 0,00';
-        $this->agreementOther = 'R$ 0,00';
         $this->agreementInstallments = 1;
+        $this->agreementInstallmentAmount = 'R$ '.FinancialBalance::formatted($selected->sum('amount_cents'));
         $this->agreementFirstDue = now()->toDateString();
         $this->agreementNotes = '';
         $this->agreementOpen = true;
@@ -120,9 +116,7 @@ class Payments extends Component
             'agreementKeys' => ['required', 'array', 'min:1', 'max:30'],
             'agreementKeys.*' => ['required', 'string', 'distinct', 'max:160'],
             'agreementDescription' => ['required', 'string', 'min:2', 'max:160'],
-            'agreementInterest' => ['required', 'string'],
-            'agreementPenalty' => ['required', 'string'],
-            'agreementOther' => ['required', 'string'],
+            'agreementInstallmentAmount' => ['required', 'string'],
             'agreementInstallments' => ['required', 'integer', 'between:1,60'],
             'agreementFirstDue' => ['required', 'date_format:Y-m-d'],
             'agreementNotes' => ['nullable', 'string', 'max:500'],
@@ -131,10 +125,9 @@ class Payments extends Component
         $service->execute(
             (int) Auth::id(), $this->agreementKeys, $this->selectedMonth,
             $this->agreementDescription,
-            $this->agreementMoney($this->agreementInterest, 'agreementInterest'),
-            $this->agreementMoney($this->agreementPenalty, 'agreementPenalty'),
-            $this->agreementMoney($this->agreementOther, 'agreementOther'),
-            (int) $this->agreementInstallments, $this->agreementFirstDue,
+            (int) $this->agreementInstallments,
+            $this->agreementMoney($this->agreementInstallmentAmount, 'agreementInstallmentAmount'),
+            $this->agreementFirstDue,
             $this->agreementNotes
         );
 
