@@ -10,6 +10,7 @@ use App\Models\CreditCardInvoicePayment;
 use App\Models\FinancialAccount;
 use App\Services\ScheduleCreditCardInstallments;
 use App\Services\DepositCardLimit;
+use App\Services\WithdrawCardLimit;
 use App\Support\CreditCardCycle;
 use App\Support\CreditCardLedger;
 use App\Support\FinancialBalance;
@@ -39,6 +40,14 @@ class CreditCards extends Component
     public string $depositOn = '';
     public string $depositNotes = '';
     public int $depositFormVersion = 0;
+
+    public bool $withdrawFormOpen = false;
+    public string $withdrawCardId = '';
+    public string $withdrawAccountId = '';
+    public string $withdrawAmount = 'R$ 0,00';
+    public string $withdrawOn = '';
+    public string $withdrawNotes = '';
+    public int $withdrawFormVersion = 0;
 
     public string $selectedCardId = '';
     public string $selectedInvoiceId = '';
@@ -109,6 +118,7 @@ class CreditCards extends Component
     {
         $this->ownedCard($cardId);
         $this->resetValidation();
+        $this->withdrawFormOpen = false;
         $this->depositCardId = (string) $cardId;
         $this->depositAccountId = (string) (FinancialAccount::query()
             ->where('user_id', Auth::id())->where('active', true)
@@ -147,6 +157,53 @@ class CreditCards extends Component
 
         $this->closeDepositForm();
         session()->flash('success', 'Depósito registrado. O saldo disponível foi reduzido e o limite garantido foi aumentado sem gerar despesa.');
+    }
+
+    public function openWithdrawForm(int $cardId): void
+    {
+        $card = $this->ownedCard($cardId);
+        if ($card->guaranteedCents() === 0) {
+            throw ValidationException::withMessages(['withdrawAmount' => 'Este cartão não possui saldo investido para resgate.']);
+        }
+        $this->resetValidation();
+        $this->depositFormOpen = false;
+        $this->withdrawCardId = (string) $cardId;
+        $this->withdrawAccountId = (string) (FinancialAccount::query()
+            ->where('user_id', Auth::id())->where('active', true)
+            ->orderBy('name')->value('id') ?? '');
+        $this->withdrawAmount = 'R$ 0,00';
+        $this->withdrawOn = now()->toDateString();
+        $this->withdrawNotes = '';
+        $this->withdrawFormVersion++;
+        $this->withdrawFormOpen = true;
+    }
+
+    public function closeWithdrawForm(): void
+    {
+        $this->withdrawFormOpen = false;
+        $this->resetValidation();
+    }
+
+    public function saveWithdrawal(WithdrawCardLimit $withdrawals): void
+    {
+        if (! $this->withdrawFormOpen) {
+            return;
+        }
+
+        $userId = (int) Auth::id();
+        $data = $this->validate([
+            'withdrawCardId' => ['required', 'integer', Rule::exists('credit_cards', 'id')->where('user_id', $userId)],
+            'withdrawAccountId' => ['required', 'integer', Rule::exists('financial_accounts', 'id')->where('user_id', $userId)->where('active', true)],
+            'withdrawAmount' => ['required', 'string'],
+            'withdrawOn' => ['required', 'date_format:Y-m-d', 'before_or_equal:today'],
+            'withdrawNotes' => ['nullable', 'string', 'max:450'],
+        ]);
+
+        $amount = $this->moneyCents($data['withdrawAmount'], 'withdrawAmount');
+        $withdrawals->execute($userId, (int) $data['withdrawCardId'], (int) $data['withdrawAccountId'],
+            $amount, $data['withdrawOn'], $data['withdrawNotes'] ?? null);
+        $this->closeWithdrawForm();
+        session()->flash('success', 'Resgate registrado. O valor retornou à conta escolhida e reduziu o limite garantido, sem criar receita.');
     }
 
     public function openCardForm(): void
@@ -602,11 +659,16 @@ class CreditCards extends Component
             'best_on' => $cycle->nextBestPurchaseDate($item),
             'guaranteed_cents' => $item->guaranteedCents(),
             'effective_limit_cents' => $item->effectiveLimitCents(),
+            'withdrawable_cents' => min($item->guaranteedCents(), max(0, ($item->effectiveLimitCents() ?? 0) - $ledger->totalDebt($item))),
         ]);
 
         $depositHistory = \App\Models\CardLimitDeposit::query()
             ->where('user_id', Auth::id())->with(['card', 'financialAccount'])
             ->orderByDesc('deposited_on')->orderByDesc('id')->limit(12)->get();
+
+        $withdrawHistory = \App\Models\CardLimitWithdrawal::query()
+            ->where('user_id', Auth::id())->with(['card', 'financialAccount'])
+            ->orderByDesc('withdrawn_on')->orderByDesc('id')->limit(12)->get();
 
         $accounts = FinancialAccount::query()
             ->where('user_id', Auth::id())
@@ -625,6 +687,7 @@ class CreditCards extends Component
             'advanceOptions' => $advanceOptions,
             'accounts' => $accounts,
             'depositHistory' => $depositHistory,
+            'withdrawHistory' => $withdrawHistory,
             'totalGuaranteedCents' => $summary->sum('guaranteed_cents'),
             'categories' => self::CATEGORIES,
             'totalDebtCents' => $summary->sum('debt_cents'),
