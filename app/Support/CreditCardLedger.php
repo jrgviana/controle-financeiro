@@ -16,7 +16,7 @@ class CreditCardLedger
     public function invoices(CreditCard $card): Collection
     {
         $invoices = $card->invoices()
-            ->with(['installments.purchase', 'installments.advance', 'installments.scheduledPlan.originalInvoice', 'charges', 'payments.financialAccount', 'payments.installmentAdvances'])
+            ->with(['installments.purchase', 'installments.advance', 'installments.scheduledPlan.originalInvoice', 'charges', 'agreementOffsets', 'payments.financialAccount', 'payments.installmentAdvances'])
             ->orderBy('due_on')
             ->get();
 
@@ -25,9 +25,10 @@ class CreditCardLedger
         return $invoices->map(function ($invoice) use (&$carry): array {
             $installments = $invoice->installments->sum(fn ($x) => FinancialBalance::cents($x->amount));
             $charges = $invoice->charges->sum(fn ($x) => FinancialBalance::cents($x->amount));
+            $offset = $invoice->agreementOffsets->sum(fn ($x) => FinancialBalance::cents($x->amount));
             $paid = $invoice->payments->sum(fn ($x) => FinancialBalance::cents($x->amount));
             $opening = $carry;
-            $total = $opening + $installments + $charges;
+            $total = $opening + $installments + $charges - $offset;
             $remaining = max(0, $total - $paid);
 
             // Antecipar uma parcela futura NÃO significa que o restante da fatura
@@ -42,6 +43,7 @@ class CreditCardLedger
                 'invoice' => $invoice,
                 'installments_cents' => $installments,
                 'interest_cents' => $charges,
+                'agreement_offset_cents' => $offset,
                 'carry_cents' => $opening,
                 'total_cents' => $total,
                 'paid_cents' => $paid,
@@ -59,7 +61,7 @@ class CreditCardLedger
         $invoices = $this->invoices($card);
 
         return max(0, $invoices->sum(
-            fn ($row) => $row['installments_cents'] + $row['interest_cents'] - $row['paid_cents']
+            fn ($row) => $row['installments_cents'] + $row['interest_cents'] - $row['agreement_offset_cents'] - $row['paid_cents']
         ));
     }
 }
