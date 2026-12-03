@@ -61,8 +61,8 @@
                             <p class="text-xs font-medium text-slate-500 lg:hidden">Em aberto</p>
                             <p class="mt-1 break-words text-sm font-semibold tabular-nums">R$ {{ \App\Support\FinancialBalance::formatted($item['debt_cents']) }}</p>
                             @if ($item['available_limit_cents'] !== null)
-                                <p class="mt-1 text-xs font-semibold tabular-nums text-emerald-700">
-                                    Disponível: R$ {{ \App\Support\FinancialBalance::formatted($item['available_limit_cents']) }}
+                                <p class="mt-1 text-xs font-semibold tabular-nums {{ $item['available_limit_cents'] < 0 ? 'text-red-700' : 'text-emerald-700' }}">
+                                    {{ $item['available_limit_cents'] < 0 ? 'Disponível: −R$ ' : 'Disponível: R$ ' }}{{ \App\Support\FinancialBalance::formatted($item['available_limit_cents']) }}
                                 </p>
                             @endif
                         </div>
