@@ -38,6 +38,7 @@ class FixedBillsTest extends TestCase
             ->set('plannedAmount', $amount)
             ->set('dueDay', (string) $dueDay)
             ->set('startsMonth', '2026-11')
+            ->set('repeatMonthly', true)
             ->call('saveFixed')
             ->assertHasNoErrors();
 
