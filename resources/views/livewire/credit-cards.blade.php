@@ -30,7 +30,7 @@
 
         <div class="mt-4 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
             <div class="hidden gap-3 border-b border-slate-100 bg-slate-50 px-4 py-3 text-xs font-semibold uppercase tracking-wider text-slate-500 lg:grid lg:grid-cols-[minmax(0,1.4fr)_minmax(0,0.9fr)_minmax(0,0.9fr)_minmax(0,1fr)_minmax(0,1.1fr)]">
-                <span>Cartão</span><span>Limite</span><span>Em aberto</span><span>Fechamento / vencimento</span><span>Ações</span>
+                <span>Cartão</span><span>Limite total</span><span>Em aberto</span><span>Fechamento / vencimento</span><span>Ações</span>
             </div>
             <div class="divide-y divide-slate-100">
                 @forelse ($summaries as $item)
@@ -51,8 +51,11 @@
                         <div>
                             <p class="text-xs font-medium text-slate-500 lg:hidden">Limite</p>
                             <p class="mt-1 break-words text-sm font-medium tabular-nums">
-                                {{ $entry->credit_limit !== null ? 'R$ '.number_format((float) $entry->credit_limit, 2, ',', '.') : 'Não informado' }}
+                                {{ $item['effective_limit_cents'] !== null ? 'R$ '.\App\Support\FinancialBalance::formatted($item['effective_limit_cents']) : 'Não informado' }}
                             </p>
+                            @if ($item['guaranteed_cents'] > 0)
+                                <p class="mt-1 text-xs font-medium text-emerald-700">Investido: R$ {{ \App\Support\FinancialBalance::formatted($item['guaranteed_cents']) }}</p>
+                            @endif
                         </div>
                         <div>
                             <p class="text-xs font-medium text-slate-500 lg:hidden">Em aberto</p>
@@ -67,6 +70,10 @@
                                 class="rounded-lg bg-slate-900 px-3 py-2 text-xs font-semibold text-white hover:bg-slate-800">
                                 Ver faturas
                             </button>
+                            @if ($entry->active)
+                                <button type="button" wire:click="openDepositForm({{ $entry->id }})"
+                                    class="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-800 hover:bg-emerald-100">+ Depositar limite</button>
+                            @endif
                             <button type="button" wire:click="editCard({{ $entry->id }})"
                                 class="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold hover:bg-slate-100">Editar</button>
                             <button type="button" wire:click="toggleCard({{ $entry->id }})"
@@ -83,6 +90,81 @@
                 @endforelse
             </div>
         </div>
+    </section>
+
+    <section class="rounded-2xl border border-emerald-200 bg-white p-5 shadow-sm">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+            <div>
+                <h2 class="text-lg font-semibold">Limite garantido por investimento</h2>
+                <p class="mt-1 text-sm text-slate-500">Dinheiro reservado para aumentar o limite. Não é despesa nem pagamento da fatura.</p>
+            </div>
+            <p class="text-lg font-semibold tabular-nums text-emerald-800">R$ {{ \App\Support\FinancialBalance::formatted($totalGuaranteedCents) }}</p>
+        </div>
+        @if ($depositFormOpen)
+            <form wire:submit="saveDeposit" class="mt-4 grid gap-3 rounded-xl bg-emerald-50/50 p-4 sm:grid-cols-2">
+                <div>
+                    <label class="mb-1 block text-sm font-medium" for="deposit-card">Cartão de destino</label>
+                    <select id="deposit-card" wire:model="depositCardId" class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm">
+                        @foreach ($cards->where('active', true) as $choice)
+                            <option value="{{ $choice->id }}">{{ $choice->name }}</option>
+                        @endforeach
+                    </select>
+                    @error('depositCardId') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
+                </div>
+                <div>
+                    <label class="mb-1 block text-sm font-medium" for="deposit-source">Retirar da conta</label>
+                    <select id="deposit-source" wire:model="depositAccountId" class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm">
+                        <option value="">Selecione uma conta</option>
+                        @foreach ($accounts as $account)
+                            <option value="{{ $account->id }}">{{ $account->name }} — R$ {{ \App\Support\FinancialBalance::formatted(max(0, app(\App\Support\FinancialBalance::class)->currentCents($account))) }}</option>
+                        @endforeach
+                    </select>
+                    @error('depositAccountId') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
+                </div>
+                <div>
+                    <label class="mb-1 block text-sm font-medium" for="deposit-amount">Valor do depósito</label>
+                    <input id="deposit-amount" wire:key="deposit-value-{{ $depositFormVersion }}" wire:model="depositAmount"
+                        data-money-mask type="text" inputmode="numeric" autocomplete="off"
+                        class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm" />
+                    @error('depositAmount') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
+                </div>
+                <div>
+                    <label class="mb-1 block text-sm font-medium" for="deposit-date">Data do depósito</label>
+                    <input id="deposit-date" wire:model="depositOn" type="date" max="{{ now()->toDateString() }}"
+                        class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm" />
+                    @error('depositOn') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
+                </div>
+                <div class="sm:col-span-2">
+                    <label class="mb-1 block text-sm font-medium" for="deposit-notes">Observações (opcional)</label>
+                    <input id="deposit-notes" wire:model="depositNotes" maxlength="450" type="text"
+                        class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm" />
+                </div>
+                <p class="text-xs text-slate-500 sm:col-span-2">O valor sai do saldo disponível e fica vinculado ao cartão, aumentando o limite total. Não haverá cálculo automático de rendimentos nem resgate nesta etapa.</p>
+                <div class="flex flex-wrap gap-2 sm:col-span-2">
+                    <button type="submit" wire:loading.attr="disabled" wire:target="saveDeposit"
+                        class="rounded-xl bg-emerald-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">Confirmar depósito</button>
+                    <button type="button" wire:click="closeDepositForm"
+                        class="rounded-xl border border-slate-300 px-4 py-2 text-sm">Cancelar</button>
+                </div>
+            </form>
+        @endif
+        @if ($depositHistory->isNotEmpty())
+            <div class="mt-4 overflow-x-auto">
+                <table class="w-full text-left text-xs sm:text-sm">
+                    <thead class="border-b text-slate-500"><tr><th class="py-2">Data</th><th>Cartão</th><th>Conta de origem</th><th class="text-right">Investido</th></tr></thead>
+                    <tbody class="divide-y divide-slate-100">
+                        @foreach ($depositHistory as $deposit)
+                            <tr wire:key="limit-deposit-{{ $deposit->id }}">
+                                <td class="py-2">{{ $deposit->deposited_on->format('d/m/Y') }}</td>
+                                <td>{{ $deposit->card?->name }}</td>
+                                <td>{{ $deposit->financialAccount?->name }}</td>
+                                <td class="text-right font-semibold tabular-nums">R$ {{ \App\Support\FinancialBalance::formatted(\App\Support\FinancialBalance::cents($deposit->amount)) }}</td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            </div>
+        @endif
     </section>
 
     @if ($cardFormOpen)
