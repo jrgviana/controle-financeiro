@@ -5,6 +5,7 @@ namespace App\Support;
 use App\Models\AccountTransfer;
 use App\Models\CreditCard;
 use App\Models\CardLimitDeposit;
+use App\Models\CardLimitWithdrawal;
 use App\Models\CreditCardInvoicePayment;
 use App\Models\DailyExpense;
 use App\Models\FinancialAccount;
@@ -292,7 +293,17 @@ class PaymentAgenda
                 'type' => 'Investimento',
             ]);
 
-        return $incomes->concat($expenses)->concat($cards)->concat($transfers)->concat($deposits)
+        $withdrawals = CardLimitWithdrawal::query()->where('user_id', $userId)
+            ->whereBetween('withdrawn_on', [$from, $to])->with(['card', 'financialAccount'])->get()
+            ->map(fn ($item) => [
+                'date' => $item->withdrawn_on->toDateString(),
+                'description' => 'Resgate de limite · '.($item->card?->name ?? 'Cartão'),
+                'account' => $item->financialAccount?->name ?? 'Conta',
+                'amount_cents' => FinancialBalance::cents($item->amount),
+                'type' => 'Resgate',
+            ]);
+
+        return $incomes->concat($expenses)->concat($cards)->concat($transfers)->concat($deposits)->concat($withdrawals)
             ->sortByDesc('date')->values();
     }
 }
