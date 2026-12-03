@@ -50,6 +50,11 @@ class FinancialAccount extends Model
         return $this->hasMany(CardLimitDeposit::class);
     }
 
+    public function cardLimitWithdrawals(): HasMany
+    {
+        return $this->hasMany(CardLimitWithdrawal::class);
+    }
+
     public function creditCardPayments(): HasMany
     {
         return $this->hasMany(CreditCardInvoicePayment::class);
