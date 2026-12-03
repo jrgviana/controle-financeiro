@@ -142,7 +142,11 @@
                 <p class="text-xs text-slate-500 sm:col-span-2">O valor sai do saldo disponível e fica vinculado ao cartão, aumentando o limite total. Não haverá cálculo automático de rendimentos nem resgate nesta etapa.</p>
                 <div class="flex flex-wrap gap-2 sm:col-span-2">
                     <button type="submit" wire:loading.attr="disabled" wire:target="saveDeposit"
-                        class="rounded-xl bg-emerald-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">Confirmar depósito</button>
+                        class="finance-action-primary inline-flex min-h-10 items-center justify-center rounded-xl px-5 py-2.5 text-sm font-bold disabled:opacity-50"
+                        style="background-color: #047857; color: #ffffff; border: 1px solid #047857;">
+                        <span wire:loading.remove wire:target="saveDeposit">Confirmar depósito</span>
+                        <span wire:loading wire:target="saveDeposit">Registrando...</span>
+                    </button>
                     <button type="button" wire:click="closeDepositForm"
                         class="rounded-xl border border-slate-300 px-4 py-2 text-sm">Cancelar</button>
                 </div>
