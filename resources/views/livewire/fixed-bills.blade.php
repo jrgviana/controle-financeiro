@@ -98,6 +98,7 @@
                          class="grid min-w-0 gap-2 px-4 py-4 text-sm lg:grid-cols-12 lg:items-center lg:gap-3">
                         <div class="min-w-0 lg:col-span-4">
                             <p class="break-words font-semibold text-slate-900">{{ $fixed->description }}</p>
+                            <p class="mt-1 text-[11px] font-medium {{ $fixed->repeat_monthly ? 'text-indigo-700' : 'text-slate-500' }}">{{ $fixed->repeat_monthly ? 'Repete mensalmente' : 'Sem repetição automática' }}</p>
                             <p class="mt-1 break-words text-xs text-slate-500">
                                 {{ $categories[$fixed->category] ?? 'Outros' }} · Vence normalmente no dia {{ $fixed->due_day }}
                                 @unless ($fixed->active) · Pausada @endunless
@@ -316,6 +317,12 @@
                         @error('notes') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
                     </div>
 
+                    <label class="sm:col-span-2 flex cursor-pointer items-start gap-3 rounded-xl border border-indigo-100 bg-indigo-50/60 p-3">
+                        <input type="checkbox" wire:model="repeatMonthly" class="mt-1 size-4 accent-indigo-700">
+                        <span><strong class="block text-sm">Repetir mensalmente com o mesmo valor</strong>
+                            <span class="block text-xs text-slate-600">Ex.: internet, mensalidade. Desmarque para energia, fatura variável ou cobrança única.</span>
+                        </span>
+                    </label>
                     <div class="flex flex-wrap gap-2 sm:col-span-2">
                         <button type="submit" class="rounded-xl bg-slate-900 px-5 py-3 text-sm font-semibold text-white">Salvar conta mensal</button>
                         <button type="button" wire:click="closeFixedForm" class="rounded-xl border px-5 py-3 text-sm">Cancelar</button>
@@ -364,7 +371,7 @@
                 <div class="flex items-start justify-between gap-3">
                     <div>
                         <h2 id="oneoff-title" class="text-lg font-semibold">{{ $editingOneOffId ? 'Editar conta avulsa' : 'Nova conta avulsa' }}</h2>
-                        <p class="mt-1 text-xs text-slate-500">Cobrança única, sem recorrência nos meses seguintes.</p>
+                        <p class="mt-1 text-xs text-slate-500">Cobrança única, ou marque abaixo para repetir mensalmente.</p>
                     </div>
                     <button type="button" wire:click="closeOneOff" class="rounded-lg border px-3 py-2 text-sm">Fechar</button>
                 </div>
@@ -403,6 +410,12 @@
                             class="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm">
                         @error('oneOffNotes') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
                     </div>
+                    <label class="flex cursor-pointer items-start gap-3 rounded-xl border border-indigo-100 bg-indigo-50/60 p-3">
+                        <input type="checkbox" wire:model="oneOffRepeatMonthly" class="mt-1 size-4 accent-indigo-700">
+                        <span><strong class="block text-sm">Tornar despesa recorrente</strong>
+                            <span class="block text-xs text-slate-600">Repetir no mesmo dia e valor dos próximos meses. Desmarcada: cobrança única.</span>
+                        </span>
+                    </label>
                     <div class="flex flex-wrap gap-2">
                         <button type="submit" class="rounded-xl bg-slate-900 px-5 py-2.5 text-sm font-semibold text-white">Salvar conta avulsa</button>
                         <button type="button" wire:click="closeOneOff" class="rounded-xl border px-5 py-2.5 text-sm">Cancelar</button>
