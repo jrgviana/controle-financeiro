@@ -92,7 +92,7 @@ class DashboardOverview
             ->map(function (CreditCard $card) use ($cardLedger): array {
                 $debt = $cardLedger->totalDebt($card);
                 $limit = $card->effectiveLimitCents();
-                $remaining = $limit === null ? null : max(0, $limit - $debt);
+                $remaining = $limit === null ? null : $limit - $debt;
 
                 return [
                     'name' => $card->name,
