@@ -583,7 +583,7 @@ class PaymentsTest extends TestCase
         Livewire::actingAs($user)->test(FixedBills::class)
             ->set('selectedMonth', '2026-12')
             ->assertSee('Energia')
-            ->assertSee('Previsão — confirme o valor para enviar a Pagamentos')
+            ->assertSee('Valor cadastrado — já disponível em Pagamentos')
             ->call('openOccurrence', $plan->id)
             ->set('occurrenceAmount', 'R$ 325,40')
             ->set('occurrenceDueOn', '2026-12-17')
@@ -599,17 +599,19 @@ class PaymentsTest extends TestCase
         $this->assertSame(68325, app(FinancialBalance::class)->currentCents($bank));
     }
 
-    public function test_unconfirmed_monthly_template_does_not_become_an_overdue_debt(): void
+    public function test_single_month_account_does_not_repeat_or_become_new_monthly_debt(): void
     {
         $this->travelTo(CarbonImmutable::parse('2027-01-21 12:00'));
         $user = User::factory()->create();
         $plan = $this->recurring($user, 'Internet', '109.90', 10);
 
         $this->assertDatabaseCount('scheduled_bills', 0);
-        foreach (['2026-11', '2026-12', '2027-01'] as $month) {
+        $nov = app(PaymentAgenda::class)->forMonth($user->id, '2026-11')['pending'];
+        $this->assertSame(10990, $nov->firstWhere('key', 'recurring:'.$plan->id.':2026-11')['amount_cents']);
+
+        foreach (['2026-12', '2027-01'] as $month) {
             $agenda = app(PaymentAgenda::class)->forMonth($user->id, $month);
-            $this->assertCount(0, $agenda['pending'], "Sem confirmar cobrança: $month");
-            $this->assertSame(0, $agenda['pending_cents']);
+            $this->assertNull($agenda['pending']->firstWhere('key', 'recurring:'.$plan->id.':'.$month));
         }
         $this->assertSame('109.90', $plan->fresh()->planned_amount);
     }
