@@ -151,7 +151,7 @@
                     </div>
                 @empty
                     <p class="px-5 py-9 text-center text-sm text-slate-500">
-                        Nenhuma conta fixa neste mês. Cadastre uma conta recorrente para exibir automaticamente os próximos vencimentos.
+                        Nenhuma conta cadastrada para este mês. Apenas despesas com repetição mensal ativada serão copiadas para meses seguintes.
                     </p>
                 @endforelse
             </div>
