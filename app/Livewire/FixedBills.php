@@ -12,6 +12,7 @@ use App\Models\RecurringBill;
 use App\Models\ScheduledBill;
 use App\Services\PayScheduledBill;
 use App\Support\FinancialBalance;
+use App\Support\ExpenseCategories;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -139,7 +140,7 @@ class FixedBills extends Component
     {
         $data = $this->validate([
             'description' => ['required', 'string', 'min:2', 'max:160'],
-            'category' => ['required', Rule::in(array_keys(DailyExpenses::CATEGORIES))],
+            'category' => ['required', Rule::in(array_keys(app(ExpenseCategories::class)->all((int) Auth::id())))],
             'dueDay' => ['required', 'integer', 'between:1,31'],
             'plannedAmount' => ['required', 'string'],
             'repeatMonthly' => ['boolean'],
@@ -351,7 +352,7 @@ class FixedBills extends Component
     {
         $data = $this->validate([
             'oneOffDescription' => ['required', 'string', 'min:2', 'max:160'],
-            'oneOffCategory' => ['required', Rule::in(array_keys(DailyExpenses::CATEGORIES))],
+            'oneOffCategory' => ['required', Rule::in(array_keys(app(ExpenseCategories::class)->all((int) Auth::id())))],
             'oneOffDueOn' => ['required', 'date_format:Y-m-d'],
             'oneOffAmount' => ['required', 'string'],
             'oneOffRepeatMonthly' => ['boolean'],
@@ -863,7 +864,7 @@ class FixedBills extends Component
             'pendingCents' => max(0, $plannedCents - $paidCents),
             'activeAccounts' => $activeAccounts,
             'billToPay' => $billToPay,
-            'categories' => DailyExpenses::CATEGORIES,
+            'categories' => app(ExpenseCategories::class)->all((int) Auth::id()),
         ])->layout('layouts.app');
     }
 }
