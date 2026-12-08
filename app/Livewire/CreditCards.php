@@ -383,7 +383,8 @@ class CreditCards extends Component
         $this->purchaseDescription = '';
         $this->purchaseOn = now()->toDateString();
         $this->purchaseAmount = 'R$ 0,00';
-        $this->purchaseCategory = 'compras';
+        $categories = app(ExpenseCategories::class)->all((int) Auth::id());
+        $this->purchaseCategory = isset($categories['compras']) ? 'compras' : array_key_first($categories);
         $this->installmentsCount = 1;
         $this->purchaseNotes = '';
         $this->purchaseFormVersion++;
