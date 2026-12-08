@@ -181,7 +181,8 @@ class DailyExpenses extends Component
         $this->installmentsCount = 1;
         $this->paidOn = now()->toDateString();
         $this->description = '';
-        $this->category = 'outros';
+        $categories = app(ExpenseCategories::class)->all((int) Auth::id());
+        $this->category = isset($categories['outros']) ? 'outros' : array_key_first($categories);
         $this->accountId = $firstId !== null ? (string) $firstId : '';
         $this->amount = 'R$ 0,00';
         $this->notes = '';
