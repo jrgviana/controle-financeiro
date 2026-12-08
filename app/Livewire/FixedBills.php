@@ -120,7 +120,8 @@ class FixedBills extends Component
         $this->resetValidation();
         $this->editingFixedId = $fixed?->id;
         $this->description = $fixed?->description ?? '';
-        $this->category = $fixed?->category ?? 'moradia';
+        $categories = app(ExpenseCategories::class)->all((int) Auth::id());
+        $this->category = $fixed?->category ?? (isset($categories['moradia']) ? 'moradia' : array_key_first($categories));
         $this->dueDay = (string) ($fixed?->due_day ?? 10);
         $this->plannedAmount = $fixed ? $this->asMoney($fixed->planned_amount) : 'R$ 0,00';
         $this->repeatMonthly = (bool) ($fixed?->repeat_monthly ?? false);
@@ -333,7 +334,8 @@ class FixedBills extends Component
         $this->resetValidation();
         $this->editingOneOffId = $bill?->id;
         $this->oneOffDescription = $bill?->description ?? '';
-        $this->oneOffCategory = $bill?->category ?? 'moradia';
+        $categories = app(ExpenseCategories::class)->all((int) Auth::id());
+        $this->oneOffCategory = $bill?->category ?? (isset($categories['moradia']) ? 'moradia' : array_key_first($categories));
         $this->oneOffAmount = $bill ? $this->asMoney($bill->amount) : 'R$ 0,00';
         $this->oneOffRepeatMonthly = false;
         $this->oneOffDueOn = $bill?->due_on?->toDateString() ?? $this->month()->toDateString();
