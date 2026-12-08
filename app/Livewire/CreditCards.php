@@ -14,6 +14,7 @@ use App\Services\WithdrawCardLimit;
 use App\Support\CreditCardCycle;
 use App\Support\CreditCardLedger;
 use App\Support\FinancialBalance;
+use App\Support\ExpenseCategories;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -405,7 +406,7 @@ class CreditCards extends Component
             'purchaseOn' => ['required', 'date_format:Y-m-d', 'before_or_equal:today'],
             'purchaseAmount' => ['required', 'string'],
             'installmentsCount' => ['required', 'integer', 'between:1,60'],
-            'purchaseCategory' => ['required', Rule::in(array_keys(self::CATEGORIES))],
+            'purchaseCategory' => ['required', Rule::in(array_keys(app(ExpenseCategories::class)->all((int) Auth::id())))],
             'purchaseNotes' => ['nullable', 'string', 'max:500'],
         ]);
 
@@ -697,7 +698,7 @@ class CreditCards extends Component
             'depositHistory' => $depositHistory,
             'withdrawHistory' => $withdrawHistory,
             'totalGuaranteedCents' => $summary->sum('guaranteed_cents'),
-            'categories' => self::CATEGORIES,
+            'categories' => app(ExpenseCategories::class)->all((int) Auth::id()),
             'totalDebtCents' => $summary->sum('debt_cents'),
         ])->layout('layouts.app');
     }
