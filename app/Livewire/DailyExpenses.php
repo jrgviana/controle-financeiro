@@ -8,6 +8,9 @@ use App\Models\CreditCardPurchase;
 use App\Services\RecordCreditCardPurchase;
 use App\Support\CreditCardLedger;
 use App\Support\FinancialBalance;
+use App\Support\ExpenseCategories;
+use App\Models\ExpenseCategory;
+use Illuminate\Validation\ValidationException;
 use App\Models\FinancialAccount;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Auth;
@@ -30,6 +33,76 @@ class DailyExpenses extends Component
         'educacao' => 'Educação',
         'outros' => 'Outros',
     ];
+
+    public bool $categoryManagerOpen = false;
+    public string $categoryName = '';
+    public string $editingCategorySlug = '';
+    public string $deletingCategorySlug = '';
+    public string $replacementCategory = '';
+
+    public function openCategoryManager(): void
+    {
+        $this->resetValidation();
+        $this->categoryManagerOpen = true;
+        $this->categoryName = '';
+        $this->editingCategorySlug = '';
+        $this->deletingCategorySlug = '';
+        $this->replacementCategory = '';
+    }
+
+    public function closeCategoryManager(): void
+    {
+        $this->categoryManagerOpen = false;
+        $this->resetValidation();
+    }
+
+    public function editCategory(string $slug): void
+    {
+        $category = ExpenseCategory::query()->where('user_id', Auth::id())->where('slug', $slug)->firstOrFail();
+        $this->resetValidation();
+        $this->editingCategorySlug = $slug;
+        $this->categoryName = $category->name;
+        $this->deletingCategorySlug = '';
+    }
+
+    public function saveCategory(ExpenseCategories $service): void
+    {
+        $this->validate(['categoryName' => ['required', 'string', 'min:2', 'max:100']]);
+        if ($this->editingCategorySlug !== '') {
+            $service->rename((int) Auth::id(), $this->editingCategorySlug, $this->categoryName);
+        } else {
+            $service->create((int) Auth::id(), $this->categoryName);
+        }
+        $this->categoryName = '';
+        $this->editingCategorySlug = '';
+        $this->historyVersion++;
+        session()->flash('success', 'Categoria salva com sucesso.');
+    }
+
+    public function askDeleteCategory(string $slug): void
+    {
+        ExpenseCategory::query()->where('user_id', Auth::id())->where('slug', $slug)->firstOrFail();
+        $this->resetValidation();
+        $this->deletingCategorySlug = $slug;
+        $this->editingCategorySlug = '';
+        $this->replacementCategory = '';
+    }
+
+    public function deleteCategory(ExpenseCategories $service): void
+    {
+        if ($this->deletingCategorySlug === '') {
+            return;
+        }
+        $this->validate(['replacementCategory' => ['required', 'string']]);
+        $service->remove((int) Auth::id(), $this->deletingCategorySlug, $this->replacementCategory);
+        if ($this->category === $this->deletingCategorySlug) {
+            $this->category = $this->replacementCategory;
+        }
+        $this->deletingCategorySlug = '';
+        $this->replacementCategory = '';
+        $this->historyVersion++;
+        session()->flash('success', 'Categoria excluída. Todos os lançamentos vinculados foram reclassificados, sem alterar valores ou pagamentos.');
+    }
 
     public ?int $editingId = null;
     public int $formVersion = 0;
@@ -154,7 +227,7 @@ class DailyExpenses extends Component
         $data = $this->validate([
             'paidOn' => ['required', 'date_format:Y-m-d', 'before_or_equal:today'],
             'description' => ['required', 'string', 'min:2', 'max:160'],
-            'category' => ['required', Rule::in(array_keys(self::CATEGORIES))],
+            'category' => ['required', Rule::in(array_keys(app(ExpenseCategories::class)->all((int) Auth::id())))],
             'accountId' => ['required', 'integer', Rule::exists('financial_accounts', 'id')->where('user_id', Auth::id())],
             'amount' => ['required', 'regex:/^(?:R\$\s*)?(?:\d{1,3}(?:\.\d{3})+|\d+)(?:,\d{1,2})?$/D'],
             'notes' => ['nullable', 'string', 'max:500'],
@@ -226,7 +299,7 @@ class DailyExpenses extends Component
             'paymentMethod' => ['required', Rule::in(['card'])],
             'paidOn' => ['required', 'date_format:Y-m-d', 'before_or_equal:today'],
             'description' => ['required', 'string', 'min:2', 'max:160'],
-            'category' => ['required', Rule::in(array_keys(self::CATEGORIES))],
+            'category' => ['required', Rule::in(array_keys(app(ExpenseCategories::class)->all((int) Auth::id())))],
             'cardId' => [
                 'required',
                 'integer',
@@ -427,7 +500,13 @@ class DailyExpenses extends Component
             'accounts' => $accounts,
             'editableAccounts' => $editableAccounts,
             'hasActiveAccounts' => $accounts->contains('active', true),
-            'categories' => self::CATEGORIES,
+            'categories' => app(ExpenseCategories::class)->all((int) Auth::id()),
+            'categoryUsage' => ExpenseCategory::query()->where('user_id', Auth::id())->orderBy('name')->get()
+                ->map(fn ($category) => [
+                    'slug' => $category->slug,
+                    'name' => $category->name,
+                    'usage' => app(ExpenseCategories::class)->usage((int) Auth::id(), $category->slug),
+                ]),
             'movements' => $movements,
             'cards' => $cards,
             'activeCards' => $activeCards,
