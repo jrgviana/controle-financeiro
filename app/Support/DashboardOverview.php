@@ -82,7 +82,8 @@ class DashboardOverview
         $monthExpenses = $expenses->filter(
             fn ($expense) => $expense->paid_on->format('Y-m') === $month->format('Y-m')
         );
-        $categories = $this->spendingCategories($monthExpenses);
+        $categoryLabels = app(ExpenseCategories::class)->all($userId);
+        $categories = $this->spendingCategories($monthExpenses, $categoryLabels);
 
         // Parcelas futuras compõem dívida de cartão, mas não saída financeira
         // do mês. Limite e saldo em conta também nunca são somados.
@@ -115,7 +116,7 @@ class DashboardOverview
         // Destino das compras no crédito é calculado pelo valor TOTAL das
         // compras na data de realização, não pela parcela da fatura. Isso
         // informa hábitos de compra sem duplicar os pagamentos das faturas.
-        $cardCategories = $this->spendingCategories($purchasesMonth);
+        $cardCategories = $this->spendingCategories($purchasesMonth, $categoryLabels);
         $recentCardPurchases = $purchasesMonth
             ->sortByDesc(fn ($purchase) => $purchase->purchased_on->format('Ymd')
                 .'-'.str_pad((string) $purchase->id, 12, '0', STR_PAD_LEFT))
@@ -201,7 +202,7 @@ class DashboardOverview
      * cartão. Os conjuntos nunca são agregados entre si: o pagamento de
      * uma fatura é fluxo de caixa, a compra é consumo por categoria.
      */
-    private function spendingCategories(Collection $items): Collection
+    private function spendingCategories(Collection $items, array $categoryLabels): Collection
     {
         $totalCents = max(1, (int) $items->sum(
             fn ($item) => FinancialBalance::cents($item->amount)
@@ -210,7 +211,7 @@ class DashboardOverview
         return $items->groupBy(fn ($item) => $item->category ?: 'outros')
             ->map(fn ($group, $category) => [
                 'key' => $category,
-                'name' => DailyExpenses::CATEGORIES[$category] ?? 'Outros',
+                'name' => $categoryLabels[$category] ?? $category,
                 'cents' => (int) $group->sum(
                     fn ($item) => FinancialBalance::cents($item->amount)
                 ),
